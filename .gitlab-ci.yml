@@ -6,10 +6,10 @@ lint: # The lint stage checks for code quality issues in the codebase using rosl
   image: mcr.microsoft.com/dotnet/sdk:9.0
   stage: lint
   script:
-    - 'dotnet tool restore'
-    - 'dotnet build'
-    - 'dotnet tool run roslynator analyze -o ./roslynator.xml --severity-level hidden || true'
-    - 'dotnet tool run cq transform "**/*.sarif.json" "**/roslynator.xml" gl-code-quality-report.json'
+    - dotnet tool restore
+    - dotnet build
+    - dotnet tool run roslynator analyze -o ./roslynator.xml --severity-level hidden || true
+    - dotnet tool run cq transform "**/*.sarif.json" "**/roslynator.xml" gl-code-quality-report.json
   artifacts:
     paths:
       - roslynator.xml
@@ -23,10 +23,10 @@ test: # The test stage runs the unit tests and generates the code coverage repor
   image: mcr.microsoft.com/dotnet/sdk:9.0
   stage: test
   script:
-    - 'dotnet tool restore'
-    - 'dotnet test --collect="XPlat Code Coverage" --logger:"junit;LogFilePath=result.xml"'
-    - 'dotnet tool run reportgenerator -reports:"**/coverage.cobertura.xml" -targetdir:"./Stretcher.Tests/coverage" --reporttypes:"Cobertura;HtmlInline;TextSummary"'
-    - "sed -n '/Summary/,/^$/p' Stretcher.Tests/coverage/Summary.txt"
+    - dotnet tool restore
+    - dotnet test --collect="XPlat Code Coverage" --logger:junit\;LogFilePath=result.xml
+    - dotnet tool run reportgenerator -reports:"**/coverage.cobertura.xml" -targetdir:"./Stretcher.Tests/coverage" --reporttypes:"Cobertura;HtmlInline;TextSummary"
+    - sed -n '/Summary/,/^$/p' Stretcher.Tests/coverage/Summary.txt
   artifacts:
     reports:
       junit:
