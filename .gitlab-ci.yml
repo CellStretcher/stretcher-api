@@ -1,6 +1,3 @@
-﻿variables:
-  DIR: '$CI_BUILDS_DIR/$CI_JOB_ID/$CI_PROJECT_NAME'
-
 stages:
   - lint
   - test
