@@ -2,38 +2,37 @@ stages:
   - lint
   - test
 
-lint:
+lint: # The lint stage checks for code quality issues in the codebase using roslynator.
   image: mcr.microsoft.com/dotnet/sdk:9.0
   stage: lint
   script:
     - dotnet tool restore
     - dotnet build
     - dotnet tool run roslynator analyze -o ./roslynator.xml --severity-level hidden || true
-    - dotnet tool run cq transform "roslynator.xml" gl-code-quality-report.json
+    - dotnet tool run cq transform "**/*.sarif.json" "**/roslynator.xml" gl-code-quality-report.json
   artifacts:
-    when: always
     paths:
+      - roslynator.xml
       - gl-code-quality-report.json
     expose_as: 'code_quality_reports'
     reports:
       codequality: gl-code-quality-report.json
-  allow_failure: false
+  allow_failure: false # If the lint stage fails, the pipeline will fail. With that a merge request cannot be merged until everything succeeds.
 
-test:
+test: # The test stage runs the unit tests and generates the code coverage report.
   image: mcr.microsoft.com/dotnet/sdk:9.0
   stage: test
   script:
     - dotnet tool restore
-    - dotnet test --results-directory ./TestResults --collect="XPlat Code Coverage" --logger:"junit;LogFilePath=test-result.xml"
-    - dotnet tool run reportgenerator -reports:"./TestResults/**/coverage.cobertura.xml" -targetdir:"./TestResults/coverage" -reporttypes:"Cobertura;HtmlInline;TextSummary"
-    - cat ./TestResults/coverage/Summary.txt
+    - dotnet test --collect="XPlat Code Coverage" --logger:junit\;LogFilePath=result.xml
+    - dotnet tool run reportgenerator -reports:"**/coverage.cobertura.xml" -targetdir:"./Stretcher.Tests/coverage" --reporttypes:"Cobertura;HtmlInline;TextSummary"
+    - sed -n '/Summary/,/^$/p' Stretcher.Tests/coverage/Summary.txt
   artifacts:
-    when: always
     reports:
       junit:
-        - "./TestResults/test-result.xml"
+        - "./Stretcher.Tests/result.xml"
       coverage_report:
         coverage_format: cobertura
-        path: "./TestResults/coverage/Cobertura.xml"
-  coverage: '/Line coverage: \d+(\.\d+)?/'
-  allow_failure: false
+        path: "./Stretcher.Tests/coverage/Cobertura.xml"
+  coverage: '/Line coverage: \d+/'
+  allow_failure: false # If the test stage fails, the pipeline will fail. With that a merge request cannot be merged until everything succeeds.
