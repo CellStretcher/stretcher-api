@@ -11,7 +11,12 @@ namespace Stretcher.Utils;
 /// </summary>
 public static class ApiLog
 {
+	/// <summary>
+	/// Static property that holds the logging level switch.
+	/// The switch is initialized based on an environment variable.
+	/// </summary>
 	private static LoggingLevelSwitch LoggingLevelSwitch { get; } = GetLoggingLevel();
+
 	/// <summary>
 	/// Static property that holds the Serilog logger instance.
 	/// The logger is initialized with a default configuration that includes:
