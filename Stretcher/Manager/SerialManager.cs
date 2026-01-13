@@ -1,6 +1,7 @@
 ﻿using System.IO.Ports;
 using System.Management;
 using System.Runtime.Versioning;
+using Stretcher.Utils;
 
 namespace Stretcher.Manager;
 
@@ -18,29 +19,47 @@ public class SerialManager : IDisposable
     private SerialPort _serialPort = null!;
 
     /// <summary>
+    ///     A value indicating whether the serial port is currently connected.
+    /// </summary>
+    /// <value>
+    ///     `true` if the serial port is open; otherwise, `false`.
+    /// </value>
+    public bool IsConnected => _serialPort?.IsOpen ?? false;
+    
+    /// <summary>
     ///     Establishes a connection to a serial port with the specified port name and baud rate.
     /// </summary>
     /// <param name="portName">
-    ///     The name of the serial port to connect to (e.g., "COM1", "/dev/tty).
+    ///     The name of the serial port to connect to (e.g., "COM1", "/dev/tty").
     /// </param>
     /// <param name="baudRate">
     ///     The baud rate for the connection. Defaults to 115200 if not specified.
     /// </param>
-    /// <returns>
-    ///     `true` if the connection is successfully established; otherwise, `false`.
-    /// </returns>
-    public bool Connect(string portName, int baudRate = 115200)
+    /// <exception cref="System.InvalidOperationException">
+    ///     Thrown when the serial port is already open.
+    /// </exception>
+    /// <exception cref="System.Exception">
+    ///     Thrown when an error occurs while attempting to open the serial port.
+    /// </exception>
+    public void Connect(string portName, int baudRate = 115200)
     {
+        if (_serialPort is { IsOpen: true })
+        {
+            ApiLog.Log.Warning("Tried to connect to an already opened serial port.");
+            throw new InvalidOperationException("The serial port is already open.");
+        }
+
         try
         {
             _serialPort = new SerialPort(portName, baudRate);
             _serialPort.Open();
 
-            return true;
+            ApiLog.Log.Information("Connected to serial port {0} at {1} baud.", portName, baudRate);
         }
-        catch
+        catch (Exception e)
         {
-            return false;
+            ApiLog.Log.Error("While connecting to a serial port, an exception occurred: {0}", e.Message);
+            throw;
         }
     }
 
