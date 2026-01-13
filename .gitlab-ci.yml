@@ -34,5 +34,5 @@ test: # The test stage runs the unit tests and generates the code coverage repor
       coverage_report:
         coverage_format: cobertura
         path: "./Stretcher.Tests/coverage/Cobertura.xml"
-  coverage: '/Line coverage: \d+/'
+  coverage: '/Line coverage: \d+(?:\.\d+)?/'
   allow_failure: false # If the test stage fails, the pipeline will fail. With that a merge request cannot be merged until everything succeeds.
