@@ -1,6 +1,7 @@
 stages:
   - lint
   - test
+  - package
 
 lint: # The lint stage checks for code quality issues in the codebase using roslynator.
   image: mcr.microsoft.com/dotnet/sdk:9.0
@@ -36,3 +37,14 @@ test: # The test stage runs the unit tests and generates the code coverage repor
         path: "./Stretcher.Tests/coverage/Cobertura.xml"
   coverage: '/Line coverage: \d+(?:\.\d+)?/'
   allow_failure: false # If the test stage fails, the pipeline will fail. With that a merge request cannot be merged until everything succeeds.
+  
+package: # The package stage builds the package and pushes it to the package registry.
+  stage: package
+  image: mcr.microsoft.com/dotnet/sdk:9.0
+  script:
+    - dotnet pack -c Release
+    - dotnet nuget add source "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/nuget/index.json" --name gitlab --username gitlab-ci-token --password $CI_JOB_TOKEN --store-password-in-clear-text
+    - dotnet nuget push "Stretcher/bin/Release/*.nupkg" --source gitlab
+  rules:
+    - if: $CI_COMMIT_BRANCH == "dev" && $CI_PIPELINE_SOURCE == "push" # Runs on push to dev branch
+    - if: $CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push" # Runs on push to main branch
