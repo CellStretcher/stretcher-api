@@ -10,8 +10,40 @@ namespace Stretcher.Manager;
 ///     and macOS platforms. Additionally, the `SerialManager` handles opening and closing
 ///     connections, as well as the communication with the device.
 /// </summary>
-public class SerialManager
+public class SerialManager : IDisposable
 {
+    /// <summary>
+    ///     Represents the serial port used for communication.
+    /// </summary>
+    private SerialPort _serialPort = null!;
+
+    /// <summary>
+    ///     Establishes a connection to a serial port with the specified port name and baud rate.
+    /// </summary>
+    /// <param name="portName">
+    ///     The name of the serial port to connect to (e.g., "COM1", "/dev/tty).
+    /// </param>
+    /// <param name="baudRate">
+    ///     The baud rate for the connection. Defaults to 115200 if not specified.
+    /// </param>
+    /// <returns>
+    ///     `true` if the connection is successfully established; otherwise, `false`.
+    /// </returns>
+    public bool Connect(string portName, int baudRate = 115200)
+    {
+        try
+        {
+            _serialPort = new SerialPort(portName, baudRate);
+            _serialPort.Open();
+
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     /// <summary>
     ///     Retrieves a dictionary of available serial ports on the system, where the key is the port name
     ///     and the value is the port description. On Windows, it includes detailed descriptions
@@ -48,5 +80,15 @@ public class SerialManager
         }
 
         return res;
+    }
+
+    /// <summary>
+    ///     Releases the resources used by the `SerialManager` instance, including the serial port,
+    ///     and suppresses finalization to prevent redundant cleanup.
+    /// </summary>
+    void IDisposable.Dispose()
+    {
+        _serialPort.Dispose();
+        GC.SuppressFinalize(this);
     }
 }
