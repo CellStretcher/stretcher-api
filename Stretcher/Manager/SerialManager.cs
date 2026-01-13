@@ -23,7 +23,7 @@ public class SerialManager
     /// </returns>
     [SupportedOSPlatform("windows")]
     [SupportedOSPlatform("macos")]
-    public Dictionary<string, string> GetSerialPorts()
+    public static Dictionary<string, string> GetSerialPorts()
     {
         var res = new Dictionary<string, string>();
 
