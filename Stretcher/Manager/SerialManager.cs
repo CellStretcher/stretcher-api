@@ -18,6 +18,7 @@ public class SerialManager : IDisposable
     /// </summary>
     private SerialPort _serialPort = null!;
 
+    private StreamWriter? _osw;
     /// <summary>
     ///     A value indicating whether the serial port is currently connected.
     /// </summary>
@@ -41,7 +42,7 @@ public class SerialManager : IDisposable
     /// <exception cref="System.Exception">
     ///     Thrown when an error occurs while attempting to open the serial port.
     /// </exception>
-    public void Connect(string portName, int baudRate = 115200)
+    internal void Connect(string portName, int baudRate = 115200)
     {
         if (_serialPort is { IsOpen: true })
         {
@@ -53,6 +54,7 @@ public class SerialManager : IDisposable
         {
             _serialPort = new SerialPort(portName, baudRate);
             _serialPort.Open();
+            _osw = new StreamWriter(_serialPort.BaseStream);
 
             ApiLog.Log.Information("Connected to serial port {0} at {1} baud.", portName, baudRate);
         }
@@ -61,6 +63,38 @@ public class SerialManager : IDisposable
             ApiLog.Log.Error("While connecting to a serial port, an exception occurred: {0}", e.Message);
             throw;
         }
+    }
+    
+    /// <summary>
+    /// Sends a message to the connected device via the serial port.
+    /// </summary>
+    /// <param name="message"> The message to be sent. </param>
+    /// <exception cref="System.InvalidOperationException">
+    /// Thrown if the output stream is not initialized.
+    /// </exception>
+    internal void SendMessage(string message)
+    {
+        ApiLog.Log.Debug("Sending message: " + message);
+
+        if (_osw is null) 
+            throw new InvalidOperationException("Output stream not initialized.");
+        
+        // The message is wrapped with start (`\u0002`) and end (`\u0003`) markers as per protocol.
+        _osw.Write("\u0002" + message + "\u0003");
+        _osw.Flush();
+    }
+    
+    /// <summary>
+    /// Closes the serial port connection if it is open and releases the associated resources.
+    /// </summary>
+    internal void Close()
+    {
+        if (_serialPort is not { IsOpen: true }) 
+            return;
+        
+        _serialPort.Close();
+        _osw?.Close();
+        ApiLog.Log.Information("Serial port closed.");
     }
 
     /// <summary>
@@ -108,6 +142,7 @@ public class SerialManager : IDisposable
     void IDisposable.Dispose()
     {
         _serialPort.Dispose();
+        _osw?.Dispose();
         GC.SuppressFinalize(this);
     }
 }
