@@ -9,30 +9,48 @@ public class StretcherConfig
     /// <summary>
     ///     Maximum X position limit for the left arm.
     /// </summary>
-    public int LeftArmXMax { get; set; }
+    /// <remarks>
+    ///     Physical limit should be 20000, but set to 19750 to provide a safety margin.
+    /// </remarks>
+    public int LeftArmXMax { get; set; } = 19750;
 
     /// <summary>
     ///     Minimum X position limit for the left arm.
     /// </summary>
-    public int LeftArmXMin { get; set; }
+    /// <remarks>
+    ///     Physical limit should be 20000, but set to 19750 to provide a safety margin.
+    /// </remarks>
+    public int LeftArmXMin { get; set; } = 250;
 
     /// <summary>
     ///     Maximum X position limit for the right arm.
     /// </summary>
-    public int RightArmXMax { get; set; }
+    /// <remarks>
+    ///     Physical limit should be 20000, but set to 19750 to provide a safety margin.
+    /// </remarks>
+    public int RightArmXMax { get; set; } = 19750;
 
     /// <summary>
     ///     Minimum X position limit for the right arm.
     /// </summary>
-    public int RightArmXMin { get; set; }
+    /// <remarks>
+    ///     Physical limit should be 0, but set to 250 to provide a safety margin.
+    /// </remarks>
+    public int RightArmXMin { get; set; } = 250;
 
     /// <summary>
     ///     Upper limit for the Y axis (maximum Y position).
     /// </summary>
-    public int YMax { get; set; }
+    /// <remarks>
+    ///     Physical limit might be 1870, but set to 1820 to provide a safety margin.
+    /// </remarks>
+    public int YMax { get; set; } = 1820;
 
     /// <summary>
     ///     Lower limit for the Y axis (minimum Y position).
     /// </summary>
-    public int YMin { get; set; }
+    /// <remarks>
+    ///     Physical limit should be 0, but set to 50 to provide a safety margin.
+    /// </remarks>
+    public int YMin { get; set; } = 50;
 }
