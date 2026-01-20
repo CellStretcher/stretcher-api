@@ -53,8 +53,8 @@ public class Stretcher
 	/// <summary>
 	/// Sends a movement command to the device.
 	/// </summary>
-	/// <param name="leftX">The amount of movement steps for the left arm.</param>
-	/// <param name="rightX">The amount of movement steps for the right arm.</param>
+	/// <param name="leftX">The number of movement steps for the left arm.</param>
+	/// <param name="rightX">The number of movement steps for the right arm.</param>
 	/// <param name="z">The movement steps for the second axis.</param>
 	/// <param name="time">The duration of the movement in milliseconds.</param>
 	/// <param name="isLinearMode">Specifies whether the movement is linear (true) or sinusoidal (false),
@@ -66,7 +66,7 @@ public class Stretcher
 		_serialManager.SendMessage(msg);
 	}
 	
-	/// <summary>Moves the arms to the left by the specified amount of steps.</summary>
+	/// <summary>Moves the arms to the left by the specified number of steps.</summary>
 	/// <param name="leftX">Number of movement steps to the left (positive values).</param>
 	/// <param name="time">Movement duration in milliseconds.</param>
 	/// <param name="controlMode">Arm(s) affected by the movement
@@ -89,7 +89,7 @@ public class Stretcher
 		}
 	}
 	
-	/// <summary>Moves the arms to the right by the specified amount of steps.</summary>
+	/// <summary>Moves the arms to the right by the specified number of steps.</summary>
 	/// <param name="rightX">Number of movement steps to the right (positive values).</param>
 	/// <param name="time">Movement duration in milliseconds.</param>
 	/// <param name="controlMode">Arm(s) affected by the movement
@@ -147,7 +147,7 @@ public class Stretcher
 	
 	/// <summary>
 	/// Sends a command to stop any ongoing movement of the device.
-	/// After usage the stretcher must be re-initialized.
+	/// After usage, the stretcher must be re-initialized.
 	/// </summary>
 	public void Stop()
 	{
