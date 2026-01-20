@@ -16,9 +16,14 @@ public class SerialManager : IDisposable
     /// <summary>
     ///     Represents the serial port used for communication.
     /// </summary>
-    private SerialPort _serialPort = null!;
+    private SerialPort? _serialPort;
 
+    /// <summary>
+    ///     Represents the output stream writer used for communication with the serial port.
+    ///     This is initialized when a connection to the serial port is established.
+    /// </summary>
     private StreamWriter? _osw;
+
     /// <summary>
     ///     A value indicating whether the serial port is currently connected.
     /// </summary>
@@ -141,7 +146,7 @@ public class SerialManager : IDisposable
     /// </summary>
     void IDisposable.Dispose()
     {
-        _serialPort.Dispose();
+        _serialPort?.Dispose();
         _osw?.Dispose();
         GC.SuppressFinalize(this);
     }
