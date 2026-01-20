@@ -7,7 +7,7 @@ namespace Stretcher;
 /// The Stretcher class provides methods to control a device via serial communication.
 /// It supports movement in multiple directions, initialization, and stretching or contracting operations.
 /// </summary>
-public class Stretcher
+public class Stretcher : IDisposable
 {
 	/// <summary>
 	/// An instance of the <see cref="SerialManager"/> class used to manage serial communication with the device.
@@ -152,5 +152,11 @@ public class Stretcher
 	public void Stop()
 	{
 		_serialManager.SendMessage("H");
+	}
+
+	void IDisposable.Dispose()
+	{
+		((IDisposable)_serialManager).Dispose();
+		GC.SuppressFinalize(this);
 	}
 }
