@@ -7,12 +7,16 @@ namespace Stretcher;
 /// The Stretcher class provides methods to control a device via serial communication.
 /// It supports movement in multiple directions, initialization, and stretching or contracting operations.
 /// </summary>
-public class Stretcher : IDisposable
+/// <remarks>
+/// This class implements the <see cref="IDisposable"/> interface to ensure proper resource management.
+/// </remarks>
+/// <param name="serialManager">An instance of <see cref="ISerialManager"/> used for managing serial communication.</param>
+public class Stretcher(ISerialManager serialManager) : IDisposable
 {
 	/// <summary>
 	/// An instance of the <see cref="SerialManager"/> class used to manage serial communication with the device.
 	/// </summary>
-	private readonly SerialManager _serialManager = new();
+	private readonly ISerialManager _serialManager = serialManager;
 	
 	/// <summary>
 	/// Connects to the device using the specified port name and baud rate.

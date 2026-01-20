@@ -9,7 +9,7 @@ namespace Stretcher.Manager;
 ///     and macOS platforms. Additionally, the `SerialManager` handles opening and closing
 ///     connections, as well as the communication with the device.
 /// </summary>
-public class SerialManager : IDisposable
+public class SerialManager : IDisposable, ISerialManager
 {
     /// <summary>
     ///     Represents the serial port used for communication.
@@ -45,7 +45,7 @@ public class SerialManager : IDisposable
     /// <exception cref="System.Exception">
     ///     Thrown when an error occurs while attempting to open the serial port.
     /// </exception>
-    internal void Connect(string portName, int baudRate = 115200)
+    void ISerialManager.Connect(string portName, int baudRate)
     {
         if (_serialPort is { IsOpen: true })
         {
@@ -75,9 +75,9 @@ public class SerialManager : IDisposable
     /// <exception cref="System.InvalidOperationException">
     /// Thrown if the output stream is not initialized.
     /// </exception>
-    internal void SendMessage(string message)
+    void ISerialManager.SendMessage(string message)
     {
-        ApiLog.Log.Debug("Sending message: " + message);
+        ApiLog.Log.Debug("Sending message: {message}", message);
 
         if (_osw is null) 
             throw new InvalidOperationException("Output stream not initialized.");
@@ -90,7 +90,7 @@ public class SerialManager : IDisposable
     /// <summary>
     /// Closes the serial port connection if it is open and releases the associated resources.
     /// </summary>
-    internal void Close()
+    void ISerialManager.Close()
     {
         if (_serialPort is not { IsOpen: true }) 
             return;
