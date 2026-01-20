@@ -7,8 +7,11 @@
 public interface ISerialManager
 {
     /// <summary>
-    /// Gets a value indicating whether the serial connection is established.
+    ///     A value indicating whether the serial port is currently connected.
     /// </summary>
+    /// <value>
+    ///     `true` if the serial port is open; otherwise, `false`.
+    /// </value>
     public bool IsConnected { get; }
 
     /// <summary>
