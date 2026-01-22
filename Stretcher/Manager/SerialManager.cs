@@ -29,12 +29,15 @@ public class SerialManager : IDisposable, ISerialManager
     ///     `true` if the serial port is open; otherwise, `false`.
     /// </value>
     public bool IsConnected => _serialPort?.IsOpen ?? false;
-    
+
     /// <summary>
     ///     Establishes a connection to a serial port with the specified port name and baud rate.
     /// </summary>
     /// <param name="portName">
     ///     The name of the serial port to connect to (e.g., "COM1", "/dev/tty").
+    /// </param>
+    /// <param name="callback">
+    ///     The callback that will be invoked when the stretcher receives a message.
     /// </param>
     /// <param name="baudRate">
     ///     The baud rate for the connection. Defaults to 115200 if not specified.
@@ -45,7 +48,7 @@ public class SerialManager : IDisposable, ISerialManager
     /// <exception cref="System.Exception">
     ///     Thrown when an error occurs while attempting to open the serial port.
     /// </exception>
-    void ISerialManager.Connect(string portName, int baudRate)
+    void ISerialManager.Connect(string portName, SerialDataReceivedEventHandler callback, int baudRate)
     {
         if (_serialPort is { IsOpen: true })
         {
@@ -57,6 +60,9 @@ public class SerialManager : IDisposable, ISerialManager
         {
             _serialPort = new SerialPort(portName, baudRate);
             _serialPort.Open();
+
+            _serialPort.DataReceived += callback;
+            
             _osw = new StreamWriter(_serialPort.BaseStream);
 
             ApiLog.Log.Information("Connected to serial port {0} at {1} baud.", portName, baudRate);

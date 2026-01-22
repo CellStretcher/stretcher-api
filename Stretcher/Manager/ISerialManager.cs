@@ -1,4 +1,6 @@
-﻿namespace Stretcher.Manager;
+﻿using System.IO.Ports;
+
+namespace Stretcher.Manager;
 
 /// <summary>
 /// Interface for managing serial communication.
@@ -29,6 +31,7 @@ public interface ISerialManager
     /// Establishes a serial connection with the specified port name and baud rate.
     /// </summary>
     /// <param name="portName">The name of the serial port to connect to.</param>
+    /// <param name="callback">The callback which will be invoked on the data received event.</param>
     /// <param name="baudRate">The baud rate for the connection. Default is 115200.</param>
-    internal void Connect(string portName, int baudRate = 115200);
+    internal void Connect(string portName, SerialDataReceivedEventHandler callback, int baudRate = 115200);
 }
