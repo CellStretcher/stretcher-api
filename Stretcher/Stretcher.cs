@@ -14,9 +14,7 @@ namespace Stretcher;
 /// This class implements the <see cref="IDisposable"/> interface to ensure proper resource management.
 /// </remarks>
 /// <param name="serialManager">An instance of <see cref="ISerialManager"/> used for managing serial communication.</param>
-/// <param name="errorHandler">A callback <see cref="Action{T}"/> that is invoked when errors occur.</param>
-/// <param name="dataUpdateHandler">A callback <see cref="Action"/> that is invoked when data updates occur.</param>
-public class Stretcher(ISerialManager serialManager, Action<string>? errorHandler = null, Action? dataUpdateHandler = null) : IDisposable
+public class Stretcher(ISerialManager serialManager) : IDisposable
 {
 	/// <summary>
 	///		An instance of the <see cref="SerialManager"/> class used to manage serial communication with the device.
@@ -41,12 +39,12 @@ public class Stretcher(ISerialManager serialManager, Action<string>? errorHandle
 	/// <summary>
 	///		A callback action that is invoked when errors occur.
 	/// </summary>
-	private readonly Action<string>? _errorHandler = errorHandler;
+	public Action<string>? ErrorHandler { get; set; }
 	
 	/// <summary>
 	///		A callback action that is invoked when data updates occur.
 	/// </summary>
-	private readonly Action? _dataUpdateHandler = dataUpdateHandler;
+	private Action? DataUpdateHandler { get; set; }
 	
 	/// <summary>
 	/// Connects to the device using the specified port name and baud rate.
@@ -208,7 +206,7 @@ public class Stretcher(ISerialManager serialManager, Action<string>? errorHandle
 		{
 			case 'v':			
 				ApiLog.Log.Information("Device version: {0}", data[1..].Trim());
-				_dataUpdateHandler?.Invoke();
+				DataUpdateHandler?.Invoke();
 				
 				break;
 			case 'R':
@@ -222,13 +220,13 @@ public class Stretcher(ISerialManager serialManager, Action<string>? errorHandle
 					RightArm = int.Parse(motorPositions[1], CultureInfo.InvariantCulture);
 					YAxis = int.Parse(motorPositions[2], CultureInfo.InvariantCulture);
 
-					_dataUpdateHandler?.Invoke();
+					DataUpdateHandler?.Invoke();
 				}
 				catch (Exception)
 				{
 					ApiLog.Log.Fatal("Error parsing motor positions: {0}", data.Trim());
 					
-					_errorHandler?.Invoke("The stretcher did not update its positions and must be re-initialized.");
+					ErrorHandler?.Invoke("The stretcher did not update its positions and must be re-initialized.");
 				}
 				
 				break;
@@ -236,7 +234,7 @@ public class Stretcher(ISerialManager serialManager, Action<string>? errorHandle
 			{
 				ApiLog.Log.Fatal("The stretcher reported an error: {0}", data.Trim());
 				
-				_errorHandler?.Invoke("The stretcher reported an error and must be re-initialized.");
+				ErrorHandler?.Invoke("The stretcher reported an error and must be re-initialized.");
 				break;
 			}
 		}
