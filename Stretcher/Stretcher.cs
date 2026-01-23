@@ -1,5 +1,8 @@
-﻿using Stretcher.Manager;
+﻿using System.Globalization;
+using System.IO.Ports;
+using Stretcher.Manager;
 using Stretcher.Models;
+using Stretcher.Utils;
 
 namespace Stretcher;
 
@@ -14,9 +17,34 @@ namespace Stretcher;
 public class Stretcher(ISerialManager serialManager) : IDisposable
 {
 	/// <summary>
-	/// An instance of the <see cref="SerialManager"/> class used to manage serial communication with the device.
+	///		An instance of the <see cref="SerialManager"/> class used to manage serial communication with the device.
 	/// </summary>
 	private readonly ISerialManager _serialManager = serialManager;
+	
+	/// <summary>
+	///		The position of the left arm.
+	/// </summary>
+	public int LeftArm { get; private set; }
+	
+	/// <summary>
+	///		The position of the right arm.
+	/// </summary>
+	public int RightArm { get; private set; }
+	
+	/// <summary>
+	///		The position of the Y-axis.
+	/// </summary>
+	public int YAxis { get; private set; }
+	
+	/// <summary>
+	///		A callback action that is invoked when errors occur.
+	/// </summary>
+	public Action<string>? ErrorHandler { get; set; }
+	
+	/// <summary>
+	///		A callback action that is invoked when data updates occur.
+	/// </summary>
+	public Action? DataUpdateHandler { get; set; }
 	
 	/// <summary>
 	/// Connects to the device using the specified port name and baud rate.
@@ -25,7 +53,7 @@ public class Stretcher(ISerialManager serialManager) : IDisposable
 	/// <param name="baudRate">The baud rate for the connection (default is 115200).</param>
 	public void Connect(string portName, int baudRate = 115200)
 	{
-		_serialManager.Connect(portName, baudRate);
+		_serialManager.Connect(portName, HandleResponse, baudRate);
 	}
 	
 	/// <summary>
@@ -156,6 +184,60 @@ public class Stretcher(ISerialManager serialManager) : IDisposable
 	public void Stop()
 	{
 		_serialManager.SendMessage("H");
+	}
+
+	/// <summary>
+	/// Handles the response received from the serial port.
+	/// </summary>
+	/// <param name="sender">The source of the event, typically the serial port.</param>
+	/// <param name="e">The event arguments containing data about the received serial data.</param>
+	private void HandleResponse(object sender, SerialDataReceivedEventArgs e)	{
+		var data = ((SerialPort) sender).ReadTo("\u0003");
+
+		if (string.IsNullOrWhiteSpace(data))
+			return;
+		
+		if (data.StartsWith('\u0002'))
+			data = data[1..];
+
+		ApiLog.Log.Debug("Received data from device: {0}", data.Trim());
+
+		switch (data.ElementAt(0))
+		{
+			case 'v':			
+				ApiLog.Log.Information("Device version: {0}", data[1..].Trim());
+				DataUpdateHandler?.Invoke();
+				
+				break;
+			case 'R':
+				try
+				{
+					var motorPositions = data[1..].Trim().Split(';');
+					if (motorPositions.Length != 3)
+						throw new IOException("Invalid motor positions format.");
+					
+					LeftArm = int.Parse(motorPositions[0], CultureInfo.InvariantCulture);
+					RightArm = int.Parse(motorPositions[1], CultureInfo.InvariantCulture);
+					YAxis = int.Parse(motorPositions[2], CultureInfo.InvariantCulture);
+
+					DataUpdateHandler?.Invoke();
+				}
+				catch (Exception)
+				{
+					ApiLog.Log.Fatal("Error parsing motor positions: {0}", data.Trim());
+					
+					ErrorHandler?.Invoke("The stretcher did not update its positions and must be re-initialized.");
+				}
+				
+				break;
+			case 'E':
+			{
+				ApiLog.Log.Fatal("The stretcher reported an error: {0}", data.Trim());
+				
+				ErrorHandler?.Invoke("The stretcher reported an error and must be re-initialized.");
+				break;
+			}
+		}
 	}
 
 	void IDisposable.Dispose()
