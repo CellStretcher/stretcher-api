@@ -85,16 +85,17 @@ public class Stretcher(ISerialManager serialManager) : IDisposable
 	/// <summary>
 	/// Sends a movement command to the device.
 	/// </summary>
-	/// <param name="leftX">The number of movement steps for the left arm.</param>
 	/// <param name="rightX">The number of movement steps for the right arm.</param>
-	/// <param name="z">The movement steps for the second axis.</param>
+	/// <param name="leftX">The number of movement steps for the left arm.</param>
+	/// <param name="y">The movement steps for the second axis.</param>
 	/// <param name="time">The duration of the movement in milliseconds.</param>
 	/// <param name="isLinearMode">Specifies whether the movement is linear (true) or sinusoidal (false),
 	/// default is true.</param>
-	public void SendMove(int leftX, int rightX, int z, int time, bool isLinearMode = true)
+	public void SendMove(int rightX, int leftX, int y, int time, bool isLinearMode = true)
 	{
 		var moveMode = isLinearMode ? "L" : "S";
-		var msg = $"M;{moveMode};{FormatSigned(rightX)};{FormatSigned(leftX)};{FormatSigned(z)};{time:00000}";
+		// The first value of the command controls the right arm, second the left arm, third the Y-axis
+		var msg = $"M;{moveMode};{FormatSigned(rightX)};{FormatSigned(leftX)};{FormatSigned(y)};{time:00000}";
 		_serialManager.SendMessage(msg);
 	}
 	
@@ -134,23 +135,23 @@ public class Stretcher(ISerialManager serialManager) : IDisposable
 	}
 	
 	/// <summary>Moves the arms forward by the specified amount.</summary>
-	/// <param name="z">Number of movement steps forward (positive values).</param>
+	/// <param name="y">Number of movement steps forward (positive values).</param>
 	/// <param name="time">Movement duration in milliseconds.</param>
 	/// <param name="isLinearMode"><c>true</c> for linear movement,
 	/// <c>false</c> for sinusoidal (default: <c>true</c>).</param>
-	public void MoveForward(int z, int time, bool isLinearMode = true)
+	public void MoveForward(int y, int time, bool isLinearMode = true)
 	{
-		SendMove(0, 0, -z, time, isLinearMode);
+		SendMove(0, 0, -y, time, isLinearMode);
 	}
 	
 	/// <summary>Moves the arms backward by the specified amount.</summary>
-	/// <param name="z">Number of movement steps backward (positive values).</param>
+	/// <param name="y">Number of movement steps backward (positive values).</param>
 	/// <param name="time">Movement duration in milliseconds.</param>
 	/// <param name="isLinearMode"><c>true</c> for linear movement,
 	/// <c>false</c> for sinusoidal (default: <c>true</c>).</param>
-	public void MoveBackward(int z, int time, bool isLinearMode = true)
+	public void MoveBackward(int y, int time, bool isLinearMode = true)
 	{
-		SendMove(0, 0, z, time, isLinearMode);
+		MoveForward(-y, time, isLinearMode);
 	}
 	
 	/// <summary>
@@ -215,9 +216,10 @@ public class Stretcher(ISerialManager serialManager) : IDisposable
 					var motorPositions = data[1..].Trim().Split(';');
 					if (motorPositions.Length != 3)
 						throw new IOException("Invalid motor positions format.");
-					
-					LeftArm = int.Parse(motorPositions[0], CultureInfo.InvariantCulture);
-					RightArm = int.Parse(motorPositions[1], CultureInfo.InvariantCulture);
+
+					// The first value of motorPositions represents the right arm, second the left arm, third the Y-axis
+					RightArm = int.Parse(motorPositions[0], CultureInfo.InvariantCulture);
+					LeftArm = int.Parse(motorPositions[1], CultureInfo.InvariantCulture);
 					YAxis = int.Parse(motorPositions[2], CultureInfo.InvariantCulture);
 
 					DataUpdateHandler?.Invoke();
