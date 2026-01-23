@@ -32,11 +32,18 @@ public class StretcherUtils
                 using (var searcher = new ManagementObjectSearcher("SELECT * FROM Win32_PnPEntity"))
                 {
                     var portNames = SerialPort.GetPortNames();
-                    var ports = searcher.Get().Cast<ManagementBaseObject>().ToList()
-                        .Select(p => p["Caption"].ToString());
-
-                    portNames.ToList()
-                        .ForEach(n => res.Add(n, ports.FirstOrDefault(s => s?.Contains(n) ?? false) ?? n));
+                    var queryResults = searcher.Get();
+                    var ports = (queryResults?
+                        .Cast<ManagementBaseObject?>()
+                        .Select(p => p?["Caption"]?.ToString())
+                        .Where(s => !string.IsNullOrEmpty(s))
+                        .ToList()) ?? [];
+                
+                    foreach (var n in portNames)
+                    {
+                        var match = ports.FirstOrDefault(s => s?.Contains(n, StringComparison.OrdinalIgnoreCase) ?? false);
+                        res.Add(n, match ?? n);
+                    }
                 }
 
                 break;
