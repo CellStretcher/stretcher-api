@@ -85,7 +85,6 @@ public class Stretcher(ISerialManager serialManager) : IDisposable
 	/// <summary>
 	/// Sends a movement command to the device.
 	/// </summary>
-	/// <param name="leftX">The number of movement steps for the left arm.</param>
 	/// <param name="rightX">The number of movement steps for the right arm.</param>
 	/// <param name="leftX">The number of movement steps for the left arm.</param>
 	/// <param name="y">The movement steps for the second axis.</param>
@@ -136,23 +135,23 @@ public class Stretcher(ISerialManager serialManager) : IDisposable
 	}
 	
 	/// <summary>Moves the arms forward by the specified amount.</summary>
-	/// <param name="z">Number of movement steps forward (positive values).</param>
+	/// <param name="y">Number of movement steps forward (positive values).</param>
 	/// <param name="time">Movement duration in milliseconds.</param>
 	/// <param name="isLinearMode"><c>true</c> for linear movement,
 	/// <c>false</c> for sinusoidal (default: <c>true</c>).</param>
-	public void MoveForward(int z, int time, bool isLinearMode = true)
+	public void MoveForward(int y, int time, bool isLinearMode = true)
 	{
-		SendMove(0, 0, -z, time, isLinearMode);
+		SendMove(0, 0, -y, time, isLinearMode);
 	}
 	
 	/// <summary>Moves the arms backward by the specified amount.</summary>
-	/// <param name="z">Number of movement steps backward (positive values).</param>
+	/// <param name="y">Number of movement steps backward (positive values).</param>
 	/// <param name="time">Movement duration in milliseconds.</param>
 	/// <param name="isLinearMode"><c>true</c> for linear movement,
 	/// <c>false</c> for sinusoidal (default: <c>true</c>).</param>
-	public void MoveBackward(int z, int time, bool isLinearMode = true)
+	public void MoveBackward(int y, int time, bool isLinearMode = true)
 	{
-		SendMove(0, 0, z, time, isLinearMode);
+		MoveForward(-y, time, isLinearMode);
 	}
 	
 	/// <summary>
