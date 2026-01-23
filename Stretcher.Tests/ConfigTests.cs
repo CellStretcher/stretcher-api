@@ -26,7 +26,7 @@ public class ConfigTests : IDisposable
     public void Dispose()
     {
         Directory.Delete("config", true);
-        
+
         GC.SuppressFinalize(this);
     }
 
@@ -86,6 +86,8 @@ public class ConfigTests : IDisposable
 
         Assert.Equal(JsonConvert.SerializeObject(config, JsonConfig.SerializerSettings),
             File.ReadAllText("config/stretcher_api_config.json"));
+
+        Assert.Equivalent(configManager.StretcherConfig, config);
     }
 
     /// <summary>
