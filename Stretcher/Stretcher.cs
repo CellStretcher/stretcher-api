@@ -44,7 +44,7 @@ public class Stretcher(ISerialManager serialManager) : IDisposable
 	/// <summary>
 	///		A callback action that is invoked when data updates occur.
 	/// </summary>
-	private Action? DataUpdateHandler { get; set; }
+	public Action? DataUpdateHandler { get; set; }
 	
 	/// <summary>
 	/// Connects to the device using the specified port name and baud rate.
