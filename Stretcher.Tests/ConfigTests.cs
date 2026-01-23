@@ -26,6 +26,8 @@ public class ConfigTests : IDisposable
     public void Dispose()
     {
         Directory.Delete("config", true);
+        
+        GC.SuppressFinalize(this);
     }
 
     /// <summary>
