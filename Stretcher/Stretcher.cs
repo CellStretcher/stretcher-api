@@ -198,6 +198,9 @@ public class Stretcher(ISerialManager serialManager, Action<string>? errorHandle
 
 		if (string.IsNullOrWhiteSpace(data))
 			return;
+		
+		if (data.StartsWith('\u0002'))
+			data = data[1..];
 
 		ApiLog.Log.Debug("Received data from device: {0}", data.Trim());
 
