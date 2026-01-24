@@ -48,7 +48,24 @@ public static class JsonSchema
           "type": "integer",
           "minimum": 0,
           "description": "Lower limit for the Y axis (minimum Y position)."
-        }
+        },
+        "micrometersPerStep": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Number of micrometers per step for the stretcher device."
+        },
+        "gapBetweenArmsRange": {
+          "type": "number",
+          "description": "The gap between the range of the two arms in micrometers."
+        },
+        "leftMembraneBracketSize": {
+          "type": "number",
+          "description": "The Size of the left membrane bracket in micrometers measured from the center of the arm to the edge of the bracket."
+        },
+        "rightMembraneBracketSize": {
+          "type": "number",
+          "description": "The Size of the right membrane bracket in micrometers measured from the center of the arm to the edge of the bracket."
+        },
       },
       "required": [
         "leftArmXMax",
@@ -56,7 +73,11 @@ public static class JsonSchema
         "rightArmXMax",
         "rightArmXMin",
         "yMax",
-        "yMin"
+        "yMin",
+        "micrometersPerStep",
+        "gapBetweenArmsRange",
+        "leftMembraneBracketSize",
+        "rightMembraneBracketSize"
       ],
       "additionalProperties": false
     }
