@@ -1,4 +1,6 @@
-﻿namespace Stretcher.Models;
+﻿using Newtonsoft.Json;
+
+namespace Stretcher.Models;
 
 /// <summary>
 ///     Configuration for the stretcher device. Defines positional limits for
@@ -6,6 +8,11 @@
 /// </summary>
 public class StretcherConfig
 {
+    public StretcherConfig()
+    {
+        StepsPerMicrometer = 1 / MicrometersPerStep;
+    }
+
     /// <summary>
     ///     Maximum X position limit for the left arm.
     /// </summary>
@@ -53,4 +60,46 @@ public class StretcherConfig
     ///     Physical limit should be 0, but set to 50 to provide a safety margin.
     /// </remarks>
     public int YMin { get; set; } = 50;
+
+    /// <summary>
+    ///     Number of micrometers per step for the stretcher device.
+    /// </summary>
+    /// <remarks>
+    ///     This value is based on manual testing and measurement.
+    /// </remarks>
+    public float MicrometersPerStep { get; set; } = 3.15942f;
+
+    /// <summary>
+    ///     Number of steps per micrometer for the stretcher device.
+    /// </summary>
+    /// <remarks>
+    ///     This value is derived from the inverse of <see cref="MicrometersPerStep"/>.
+    /// </remarks>
+    [JsonIgnore]
+    public float StepsPerMicrometer { get; set; }
+
+    /// <summary>
+    ///     The gap between the range of the two arms in micrometers. This is the (theoretical) distance between the centers of the two arms when they are at position 0.
+    ///     This value is needed alongside the arms positions to calculate the actual distance between the arms.
+    /// </summary>
+    /// <remarks>
+    ///     This value is based on manual measurement and the usage of <see cref="MicrometersPerStep"/>.
+    /// </remarks>
+    public float GapBetweenArmsRange { get; set; } = 14907.3f;
+
+    /// <summary>
+    ///     The Size of the left membrane bracket in micrometers measured from the center of the arm to the edge of the bracket.
+    /// </summary>
+    /// <remarks>
+    ///     This value is based on manual measurement.
+    /// </remarks>
+    public float LeftMembraneBracketSize { get; set; } = 13000f;
+
+    /// <summary>
+    ///     The Size of the right membrane bracket in micrometers measured from the center of the arm to the edge of the bracket.
+    /// </summary>
+    /// <remarks>
+    ///     This value is based on manual measurement.
+    /// </remarks>
+    public float RightMembraneBracketSize { get; set; } = 14000f;
 }
