@@ -14,13 +14,24 @@ namespace Stretcher;
 /// This class implements the <see cref="IDisposable"/> interface to ensure proper resource management.
 /// </remarks>
 /// <param name="serialManager">An instance of <see cref="ISerialManager"/> used for managing serial communication.</param>
-public class Stretcher(ISerialManager serialManager) : IDisposable
+public class Stretcher(ISerialManager serialManager, ConfigManager configManager) : IDisposable
 {
 	/// <summary>
 	///		An instance of the <see cref="SerialManager"/> class used to manage serial communication with the device.
 	/// </summary>
 	private readonly ISerialManager _serialManager = serialManager;
-	
+
+	/// <summary>
+	///     An instance of the <see cref="ConfigManager"/> class used to manage configuration settings
+	///     for the stretcher device.
+	/// </summary>
+	private readonly ConfigManager _configManager = configManager;
+
+	/// <summary>
+	///		Gets the current stretcher configuration from the configuration manager.
+	/// </summary>
+	private StretcherConfig StretcherConfig => _configManager.StretcherConfig;
+
 	/// <summary>
 	///		The position of the left arm.
 	/// </summary>
@@ -163,7 +174,37 @@ public class Stretcher(ISerialManager serialManager) : IDisposable
 	/// <c>false</c> for sinusoidal (default: <c>true</c>).</param>
 	public void Stretch(int stretchX, int time, bool isLinearMode = true)
 	{
-		SendMove(stretchX, stretchX, 0, time, isLinearMode);
+		SendMove(stretchX / 2, stretchX / 2, 0, time, isLinearMode);
+	}
+
+	/// <summary>
+	///		Stretches the arms outward while maintaining the current membrane position.
+	/// </summary>
+	/// <remarks>
+	///		The stretch distance is distributed between the left and right arms based on
+	///		their current positions, the configured gap between the arms, and the membrane
+	///		bracket sizes. This ensures that the membrane remains centered during stretching,
+	///		even if the arms are not symmetrically positioned.
+	/// </remarks>
+	/// <param name="stretchX">The total number of stretch steps to distribute between both arms.</param>
+	/// <param name="time">The duration of the stretch movement in milliseconds.</param>
+	/// <param name="isLinearMode">
+	///		<c>true</c> for linear movement,
+	///		<c>false</c> for sinusoidal movement (default: <c>true</c>).
+	/// </param>
+	public void StretchBalanced(int stretchX, int time, bool isLinearMode = true)
+	{
+		var gap = StretcherConfig.GapBetweenArmsRange * StretcherConfig.StepsPerMicrometer;
+		var leftBracketSize = StretcherConfig.LeftMembraneBracketSize * StretcherConfig.StepsPerMicrometer;
+		var rightBracketSize = StretcherConfig.RightMembraneBracketSize * StretcherConfig.StepsPerMicrometer;
+
+
+		var currentPositionRatio = (LeftArm + gap / 2 - leftBracketSize) / (RightArm + LeftArm + gap - leftBracketSize - rightBracketSize);
+
+		var leftArmStretchX = (int)Math.Round(stretchX * currentPositionRatio);
+		var rightArmStretchX = stretchX - leftArmStretchX;
+
+		SendMove(rightArmStretchX, leftArmStretchX, 0, time, isLinearMode);
 	}
 	
 	/// <summary>
@@ -175,7 +216,26 @@ public class Stretcher(ISerialManager serialManager) : IDisposable
 	/// <c>false</c> for sinusoidal (default: <c>true</c>).</param>
 	public void Contract(int contractX, int time, bool isLinearMode = true)
 	{
-		SendMove(-contractX, -contractX, 0, time, isLinearMode);
+		Stretch(-contractX, time, isLinearMode);
+	}
+
+	/// <summary>
+	///		Contracts the arms inward while maintaining the current membrane position.
+	/// </summary>
+	/// <remarks>
+	///		This method is the inverse of <see cref="StretchBalanced"/> and distributes
+	///		the contraction distance proportionally between both arms to keep the membrane
+	///		centered.
+	/// </remarks>
+	/// <param name="contractX">The total number of contraction steps to distribute between both arms.</param>
+	/// <param name="time">The duration of the contraction movement in milliseconds.</param>
+	/// <param name="isLinearMode">
+	///		<c>true</c> for linear movement,
+	///		<c>false</c> for sinusoidal movement (default: <c>true</c>).
+	/// </param>
+	public void ContractBalanced(int contractX, int time, bool isLinearMode = true)
+	{
+		StretchBalanced(-contractX, time, isLinearMode);
 	}
 	
 	/// <summary>
@@ -242,6 +302,14 @@ public class Stretcher(ISerialManager serialManager) : IDisposable
 		}
 	}
 
+	/// <summary>
+	///		Releases all resources used by the <see cref="Stretcher"/> instance.
+	/// </summary>
+	/// <remarks>
+	///		This method disposes the underlying <see cref="ISerialManager"/> and suppresses
+	///		finalization of the current object. After calling this method, the instance
+	///		should no longer be used.
+	/// </remarks>
 	void IDisposable.Dispose()
 	{
 		((IDisposable)_serialManager).Dispose();
