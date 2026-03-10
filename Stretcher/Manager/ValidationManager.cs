@@ -102,7 +102,7 @@ public static class ValidationManager
 	private static float GetMinTime(int steps)
     {
         // Constants from stretcher firmware
-        return 0.493f * steps - 0.2f;
+        return 0.493f * steps + 0.2f;
     }
 
 	/// <summary>
