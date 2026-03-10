@@ -87,7 +87,7 @@ public class ConfigManager
     ///     Loads the configuration from the configuration file.
     ///     If the file does not exist or is invalid, loads the default configuration.
     /// </summary>
-    /// <returns>The loaded <see cref="Models.StretcherConfig"/>.</returns>
+    /// <returns>The loaded <see cref="Models.StretcherConfig" />.</returns>
     private static StretcherConfig LoadConfig()
     {
         var defaultConfig = new StretcherConfig();
@@ -102,7 +102,7 @@ public class ConfigManager
         try
         {
             var configFile = File.ReadAllText(ConfigFilePath);
-            
+
             if (JObject.Parse(configFile).IsValid(JsonSchema.StretcherConfigSchema))
                 return JsonConvert.DeserializeObject<StretcherConfig>(
                     configFile,

@@ -73,22 +73,24 @@ public class StretcherConfig
     ///     Number of steps per micrometer for the stretcher device.
     /// </summary>
     /// <remarks>
-    ///     This value is derived from the inverse of <see cref="MicrometersPerStep"/>.
+    ///     This value is derived from the inverse of <see cref="MicrometersPerStep" />.
     /// </remarks>
     [JsonIgnore]
     public float StepsPerMicrometer { get; set; }
 
     /// <summary>
-    ///     The gap between the range of the two arms in micrometers. This is the (theoretical) distance between the centers of the two arms when they are at position 0.
+    ///     The gap between the range of the two arms in micrometers. This is the (theoretical) distance between the centers of
+    ///     the two arms when they are at position 0.
     ///     This value is needed alongside the arms positions to calculate the actual distance between the arms.
     /// </summary>
     /// <remarks>
-    ///     This value is based on manual measurement and the usage of <see cref="MicrometersPerStep"/>.
+    ///     This value is based on manual measurement and the usage of <see cref="MicrometersPerStep" />.
     /// </remarks>
     public float GapBetweenArmsRange { get; set; } = 14907.3f;
 
     /// <summary>
-    ///     The Size of the left membrane bracket in micrometers measured from the center of the arm to the edge of the bracket.
+    ///     The Size of the left membrane bracket in micrometers measured from the center of the arm to the edge of the
+    ///     bracket.
     /// </summary>
     /// <remarks>
     ///     This value is based on manual measurement.
@@ -96,7 +98,8 @@ public class StretcherConfig
     public float LeftMembraneBracketSize { get; set; } = 13000f;
 
     /// <summary>
-    ///     The Size of the right membrane bracket in micrometers measured from the center of the arm to the edge of the bracket.
+    ///     The Size of the right membrane bracket in micrometers measured from the center of the arm to the edge of the
+    ///     bracket.
     /// </summary>
     /// <remarks>
     ///     This value is based on manual measurement.

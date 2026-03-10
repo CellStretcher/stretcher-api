@@ -3,15 +3,15 @@
 namespace Stretcher.Manager;
 
 /// <summary>
-/// Provides validation functionality for movement commands in the Stretcher device.
-/// This static class validates movement parameters against configuration constraints
-/// and firmware limitations.
+///     Provides validation functionality for movement commands in the Stretcher device.
+///     This static class validates movement parameters against configuration constraints
+///     and firmware limitations.
 /// </summary>
 public static class ValidationManager
 {
 	/// <summary>
-	/// Validates a movement command against position limits, time constraints, and speed limitations.
-	/// Performs all validations and collects all validation errors found.
+	///     Validates a movement command against position limits, time constraints, and speed limitations.
+	///     Performs all validations and collects all validation errors found.
 	/// </summary>
 	/// <param name="rightArm">The current position of the right arm.</param>
 	/// <param name="leftArm">The current position of the left arm.</param>
@@ -24,109 +24,108 @@ public static class ValidationManager
 	/// <param name="isLinearMode">Indicates whether the movement uses linear (true) or sinusoidal (false) motion.</param>
 	/// <returns>A ValidationResult indicating success or containing a list of all errors encountered.</returns>
 	public static MovementResult ValidateMove(
-		StretcherConfig config,
-		int rightArm,
-		int leftArm,
-		int yAxis,
-		int rightX,
-		int leftX,
-		int y,
-		int time,
-		bool isLinearMode = true)
-	{
-		const int overflowValue = 65536;
-		var errors = new List<(MovementComponent Component, ValidationError Error)>();
+        StretcherConfig config,
+        int rightArm,
+        int leftArm,
+        int yAxis,
+        int rightX,
+        int leftX,
+        int y,
+        int time,
+        bool isLinearMode = true)
+    {
+        const int overflowValue = 65536;
+        var errors = new List<(MovementComponent Component, ValidationError Error)>();
 
-		// Validate right arm position limits
-		if (rightArm + rightX < config.RightArmXMin)
-			errors.Add((MovementComponent.RightArm, ValidationError.MinPositionExceeded));
+        // Validate right arm position limits
+        if (rightArm + rightX < config.RightArmXMin)
+            errors.Add((MovementComponent.RightArm, ValidationError.MinPositionExceeded));
 
-		if (rightArm + rightX > config.RightArmXMax)
-			errors.Add((MovementComponent.RightArm, ValidationError.MaxPositionExceeded));
+        if (rightArm + rightX > config.RightArmXMax)
+            errors.Add((MovementComponent.RightArm, ValidationError.MaxPositionExceeded));
 
-		// Validate left arm position limits
-		if (leftArm + leftX < config.LeftArmXMin)
-			errors.Add((MovementComponent.LeftArm, ValidationError.MinPositionExceeded));
+        // Validate left arm position limits
+        if (leftArm + leftX < config.LeftArmXMin)
+            errors.Add((MovementComponent.LeftArm, ValidationError.MinPositionExceeded));
 
-		if (leftArm + leftX > config.LeftArmXMax)
-			errors.Add((MovementComponent.LeftArm, ValidationError.MaxPositionExceeded));
-		
-		// Validate Y-axis position limits
-		if (yAxis + y < config.YMin)
-			errors.Add((MovementComponent.YAxis, ValidationError.MinPositionExceeded));
+        if (leftArm + leftX > config.LeftArmXMax)
+            errors.Add((MovementComponent.LeftArm, ValidationError.MaxPositionExceeded));
 
-		if (yAxis + y > config.YMax)
-			errors.Add((MovementComponent.YAxis, ValidationError.MaxPositionExceeded));
-		
-		// Validate overall time parameter
-		if (time <= 0)
-			errors.Add((MovementComponent.Time, ValidationError.MinTimeExceeded));
-		
-		if (time >= overflowValue)
-			errors.Add((MovementComponent.Time, ValidationError.MaxTimeExceeded));
-		
-		// Validate right arm movement constraints
-		if (GetTimeBase(Math.Abs(rightX), time, isLinearMode) >= overflowValue)
-			errors.Add((MovementComponent.RightArm, ValidationError.MaxSpeedExceeded));
-		
-		if (GetMinTime(Math.Abs(rightX)) > time)
-			errors.Add((MovementComponent.RightArm, ValidationError.MinTimeExceeded));
-		
-		// Validate left arm movement constraints
-		if (GetTimeBase(Math.Abs(leftX), time, isLinearMode) >= overflowValue)
-			errors.Add((MovementComponent.LeftArm, ValidationError.MaxSpeedExceeded));
-		
-		if (GetMinTime(Math.Abs(leftX)) > time)
-			errors.Add((MovementComponent.LeftArm, ValidationError.MinTimeExceeded));
-		
-		// Validate Y-axis movement constraints
-		if (GetTimeBase(Math.Abs(y), time, isLinearMode) >= overflowValue)
-			errors.Add((MovementComponent.YAxis, ValidationError.MaxSpeedExceeded));
-		
-		if (GetMinTime(Math.Abs(y)) > time)
-			errors.Add((MovementComponent.YAxis, ValidationError.MinTimeExceeded));
+        // Validate Y-axis position limits
+        if (yAxis + y < config.YMin)
+            errors.Add((MovementComponent.YAxis, ValidationError.MinPositionExceeded));
 
-		// Return success if no errors, otherwise return failure with all errors
-		if (errors.Count == 0)
-			return MovementResult.Success();
-		
-		return MovementResult.Failure(errors);
-	}
+        if (yAxis + y > config.YMax)
+            errors.Add((MovementComponent.YAxis, ValidationError.MaxPositionExceeded));
+
+        // Validate overall time parameter
+        if (time <= 0)
+            errors.Add((MovementComponent.Time, ValidationError.MinTimeExceeded));
+
+        if (time >= overflowValue)
+            errors.Add((MovementComponent.Time, ValidationError.MaxTimeExceeded));
+
+        // Validate right arm movement constraints
+        if (GetTimeBase(Math.Abs(rightX), time, isLinearMode) >= overflowValue)
+            errors.Add((MovementComponent.RightArm, ValidationError.MaxSpeedExceeded));
+
+        if (GetMinTime(Math.Abs(rightX)) > time)
+            errors.Add((MovementComponent.RightArm, ValidationError.MinTimeExceeded));
+
+        // Validate left arm movement constraints
+        if (GetTimeBase(Math.Abs(leftX), time, isLinearMode) >= overflowValue)
+            errors.Add((MovementComponent.LeftArm, ValidationError.MaxSpeedExceeded));
+
+        if (GetMinTime(Math.Abs(leftX)) > time)
+            errors.Add((MovementComponent.LeftArm, ValidationError.MinTimeExceeded));
+
+        // Validate Y-axis movement constraints
+        if (GetTimeBase(Math.Abs(y), time, isLinearMode) >= overflowValue)
+            errors.Add((MovementComponent.YAxis, ValidationError.MaxSpeedExceeded));
+
+        if (GetMinTime(Math.Abs(y)) > time)
+            errors.Add((MovementComponent.YAxis, ValidationError.MinTimeExceeded));
+
+        // Return success if no errors, otherwise return failure with all errors
+        if (errors.Count == 0)
+            return MovementResult.Success();
+
+        return MovementResult.Failure(errors);
+    }
 
 	/// <summary>
-	/// Calculates the minimum time required for a movement based on distance.
-	/// This is derived from stretcher firmware constants.
+	///     Calculates the minimum time required for a movement based on distance.
+	///     This is derived from stretcher firmware constants.
 	/// </summary>
 	/// <param name="steps">The number of steps to move.</param>
 	/// <returns>The minimum time in milliseconds required for the movement.</returns>
 	private static float GetMinTime(int steps)
-	{
-		// Constants from stretcher firmware
-		return 0.493f * steps;
-	}
+    {
+        // Constants from stretcher firmware
+        return 0.493f * steps;
+    }
 
 	/// <summary>
-	/// Calculates the time base value for a movement, which determines the actual speed.
-	/// This mimics the time shift calculation from the stretcher firmware.
+	///     Calculates the time base value for a movement, which determines the actual speed.
+	///     This mimics the time shift calculation from the stretcher firmware.
 	/// </summary>
 	/// <param name="steps">The number of steps to move.</param>
 	/// <param name="time">The desired movement duration in milliseconds.</param>
 	/// <param name="isLinearMode">Indicates whether to use linear (true) or sinusoidal (false) motion profile.</param>
 	/// <returns>The calculated time base value used by the firmware.</returns>
 	private static float GetTimeBase(int steps, int time, bool isLinearMode)
-	{
-		// Values from stretcher firmware
-		const float tst = 0.493f;
-		const float tBase = 0.0016f; 
-		
-		// Mimics the time shift calculation from the stretcher firmware
-		var diff = time - tst * steps;
-		var timeShift = diff < 0.2 ? 0 : diff / (tBase * steps);
-		
-		// constant values from stretcher firmware
-		var timeBase = isLinearMode ? 290 + timeShift : 400 + timeShift;
+    {
+        // Values from stretcher firmware
+        const float tst = 0.493f;
+        const float tBase = 0.0016f;
 
-		return timeBase;
-	}
+        // Mimics the time shift calculation from the stretcher firmware
+        var diff = time - tst * steps;
+        var timeShift = diff < 0.2 ? 0 : diff / (tBase * steps);
+
+        // constant values from stretcher firmware
+        var timeBase = isLinearMode ? 290 + timeShift : 400 + timeShift;
+
+        return timeBase;
+    }
 }
-

@@ -7,293 +7,316 @@ using Stretcher.Utils;
 namespace Stretcher;
 
 /// <summary>
-/// The Stretcher class provides methods to control a device via serial communication.
-/// It supports movement in multiple directions, initialization, and stretching or contracting operations.
+///     The Stretcher class provides methods to control a device via serial communication.
+///     It supports movement in multiple directions, initialization, and stretching or contracting operations.
 /// </summary>
 /// <remarks>
-/// This class implements the <see cref="IDisposable"/> interface to ensure proper resource management.
+///     This class implements the <see cref="IDisposable" /> interface to ensure proper resource management.
 /// </remarks>
-/// <param name="serialManager">An instance of <see cref="ISerialManager"/> used for managing serial communication.</param>
+/// <param name="serialManager">An instance of <see cref="ISerialManager" /> used for managing serial communication.</param>
 public class Stretcher(ISerialManager serialManager, ConfigManager configManager) : IDisposable
 {
 	/// <summary>
-	///		An instance of the <see cref="SerialManager"/> class used to manage serial communication with the device.
-	/// </summary>
-	private readonly ISerialManager _serialManager = serialManager;
-
-	/// <summary>
-	///     An instance of the <see cref="ConfigManager"/> class used to manage configuration settings
+	///     An instance of the <see cref="ConfigManager" /> class used to manage configuration settings
 	///     for the stretcher device.
 	/// </summary>
 	private readonly ConfigManager _configManager = configManager;
 
 	/// <summary>
-	///		Gets the current stretcher configuration from the configuration manager.
+	///     An instance of the <see cref="SerialManager" /> class used to manage serial communication with the device.
+	/// </summary>
+	private readonly ISerialManager _serialManager = serialManager;
+
+	/// <summary>
+	///     Gets the current stretcher configuration from the configuration manager.
 	/// </summary>
 	private StretcherConfig StretcherConfig => _configManager.StretcherConfig;
 
 	/// <summary>
-	///		The position of the left arm.
+	///     The position of the left arm.
 	/// </summary>
 	public int LeftArm { get; private set; }
-	
+
 	/// <summary>
-	///		The position of the right arm.
+	///     The position of the right arm.
 	/// </summary>
 	public int RightArm { get; private set; }
-	
+
 	/// <summary>
-	///		The position of the Y-axis.
+	///     The position of the Y-axis.
 	/// </summary>
 	public int YAxis { get; private set; }
-	
+
 	/// <summary>
-	///		A callback action that is invoked when errors occur.
+	///     A callback action that is invoked when errors occur.
 	/// </summary>
 	public Action<string>? ErrorHandler { get; set; }
-	
+
 	/// <summary>
-	///		A callback action that is invoked when data updates occur.
+	///     A callback action that is invoked when data updates occur.
 	/// </summary>
 	public Action? DataUpdateHandler { get; set; }
 	
 	/// <summary>
-	/// Connects to the device using the specified port name and baud rate.
+	///     Connects to the device using the specified port name and baud rate.
 	/// </summary>
 	/// <param name="portName">The name of the serial port to connect to.</param>
 	/// <param name="baudRate">The baud rate for the connection (default is 115200).</param>
 	public void Connect(string portName, int baudRate = 115200)
-	{
-		_serialManager.Connect(portName, HandleResponse, baudRate);
-	}
-	
+    {
+        _serialManager.Connect(portName, HandleResponse, baudRate);
+    }
+
 	/// <summary>
-	/// Sends a command to retrieve the version of the device.
+	///     Sends a command to retrieve the version of the device.
 	/// </summary>
 	public void GetVersion()
-	{
-		_serialManager.SendMessage("v");
-	}
-	
+    {
+        _serialManager.SendMessage("v");
+    }
+
 	/// <summary>
-	/// Sends a command to initialize the device.
+	///     Sends a command to initialize the device.
 	/// </summary>
 	public void Initialize()
-	{
-		_serialManager.SendMessage("I");
-	}
-	
+    {
+        _serialManager.SendMessage("I");
+    }
+
 	/// <summary>
-	/// Formats an integer value as a signed 5-digit string.
+	///     Formats an integer value as a signed 5-digit string.
 	/// </summary>
 	/// <param name="value">The integer value to format.</param>
 	/// <returns>A signed 5-digit string representation of the value.</returns>
 	private static string FormatSigned(int value)
-	{
-		return value < 0 ? $"-{Math.Abs(value):00000}" : $"{value:00000}";
-	}
-	
+    {
+        return value < 0 ? $"-{Math.Abs(value):00000}" : $"{value:00000}";
+    }
+
 	/// <summary>
-	/// Sends a movement command to the device.
+	///     Sends a movement command to the device.
 	/// </summary>
 	/// <param name="rightX">The number of movement steps for the right arm.</param>
 	/// <param name="leftX">The number of movement steps for the left arm.</param>
 	/// <param name="y">The movement steps for the second axis.</param>
 	/// <param name="time">The duration of the movement in milliseconds.</param>
-	/// <param name="isLinearMode">Specifies whether the movement is linear (true) or sinusoidal (false),
-	/// default is true.</param>
-	/// <returns>A <see cref="MovementResult"/> indicating the validation status of the movement command.</returns>
+	/// <param name="isLinearMode">
+	///     Specifies whether the movement is linear (true) or sinusoidal (false),
+	///     default is true.
+	/// </param>
+	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
 	public MovementResult SendMove(int rightX, int leftX, int y, int time, bool isLinearMode = true)
-	{
-		var res = ValidationManager.ValidateMove(StretcherConfig, RightArm, LeftArm, YAxis, rightX, leftX, y, time, isLinearMode);
-		if (!res.IsValid) 
-			return res;
-		
-		var moveMode = isLinearMode ? "L" : "S";
-		// The first value of the command controls the right arm, second the left arm, third the Y-axis
-		var msg = $"M;{moveMode};{FormatSigned(rightX)};{FormatSigned(leftX)};{FormatSigned(y)};{time:00000}";
-		_serialManager.SendMessage(msg);
-		return res;
-	}
-	
+    {
+        var res = ValidationManager.ValidateMove(StretcherConfig, RightArm, LeftArm, YAxis, rightX, leftX, y, time,
+            isLinearMode);
+        if (!res.IsValid)
+            return res;
+
+        var moveMode = isLinearMode ? "L" : "S";
+        // The first value of the command controls the right arm, second the left arm, third the Y-axis
+        var msg = $"M;{moveMode};{FormatSigned(rightX)};{FormatSigned(leftX)};{FormatSigned(y)};{time:00000}";
+        _serialManager.SendMessage(msg);
+        return res;
+    }
+
 	/// <summary>Moves the arms to the left by the specified number of steps.</summary>
 	/// <param name="leftX">Number of movement steps to the left (positive values).</param>
 	/// <param name="time">Movement duration in milliseconds.</param>
-	/// <param name="controlMode">Arm(s) affected by the movement
-	/// (default: <see cref="ControlMode.BothArms"/>).</param>
-	/// <param name="isLinearMode"><c>true</c> for linear movement,
-	/// <c>false</c> for sinusoidal (default: <c>true</c>).</param>
-	/// <returns>A <see cref="MovementResult"/> indicating the validation status of the movement command.</returns>
-	public MovementResult MoveLeft(int leftX, int time, ControlMode controlMode = ControlMode.BothArms, bool isLinearMode = true)
-	{
-		switch (controlMode)
-		{
-			case ControlMode.LeftArm:
-				return SendMove(0, leftX, 0, time, isLinearMode);
-			case ControlMode.RightArm:
-				return SendMove(-leftX, 0, 0, time, isLinearMode);
-			case ControlMode.BothArms:
-				return SendMove(-leftX, leftX, 0, time, isLinearMode);
-			default:
-				return new MovementResult();
-		}
-	}
-	
+	/// <param name="controlMode">
+	///     Arm(s) affected by the movement
+	///     (default: <see cref="ControlMode.BothArms" />).
+	/// </param>
+	/// <param name="isLinearMode">
+	///     <c>true</c> for linear movement,
+	///     <c>false</c> for sinusoidal (default: <c>true</c>).
+	/// </param>
+	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
+	public MovementResult MoveLeft(int leftX, int time, ControlMode controlMode = ControlMode.BothArms,
+        bool isLinearMode = true)
+    {
+        switch (controlMode)
+        {
+            case ControlMode.LeftArm:
+                return SendMove(0, leftX, 0, time, isLinearMode);
+            case ControlMode.RightArm:
+                return SendMove(-leftX, 0, 0, time, isLinearMode);
+            case ControlMode.BothArms:
+                return SendMove(-leftX, leftX, 0, time, isLinearMode);
+            default:
+                return new MovementResult();
+        }
+    }
+
 	/// <summary>Moves the arms to the right by the specified number of steps.</summary>
 	/// <param name="rightX">Number of movement steps to the right (positive values).</param>
 	/// <param name="time">Movement duration in milliseconds.</param>
-	/// <param name="controlMode">Arm(s) affected by the movement
-	/// (default: <see cref="ControlMode.BothArms"/>).</param>
-	/// <param name="isLinearMode"><c>true</c> for linear movement,
-	/// <c>false</c> for sinusoidal (default: <c>true</c>).</param>
-	/// <returns>A <see cref="MovementResult"/> indicating the validation status of the movement command.</returns>
-	public MovementResult MoveRight(int rightX, int time, ControlMode controlMode = ControlMode.BothArms, bool isLinearMode = true)
-	{
-		return MoveLeft(-rightX, time, controlMode, isLinearMode);
-	}
-	
+	/// <param name="controlMode">
+	///     Arm(s) affected by the movement
+	///     (default: <see cref="ControlMode.BothArms" />).
+	/// </param>
+	/// <param name="isLinearMode">
+	///     <c>true</c> for linear movement,
+	///     <c>false</c> for sinusoidal (default: <c>true</c>).
+	/// </param>
+	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
+	public MovementResult MoveRight(int rightX, int time, ControlMode controlMode = ControlMode.BothArms,
+        bool isLinearMode = true)
+    {
+        return MoveLeft(-rightX, time, controlMode, isLinearMode);
+    }
+
 	/// <summary>Moves the arms forward by the specified amount.</summary>
 	/// <param name="y">Number of movement steps forward (positive values).</param>
 	/// <param name="time">Movement duration in milliseconds.</param>
-	/// <param name="isLinearMode"><c>true</c> for linear movement,
-	/// <c>false</c> for sinusoidal (default: <c>true</c>).</param>
-	/// <returns>A <see cref="MovementResult"/> indicating the validation status of the movement command.</returns>
+	/// <param name="isLinearMode">
+	///     <c>true</c> for linear movement,
+	///     <c>false</c> for sinusoidal (default: <c>true</c>).
+	/// </param>
+	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
 	public MovementResult MoveForward(int y, int time, bool isLinearMode = true)
-	{
-		return SendMove(0, 0, -y, time, isLinearMode);
-	}
-	
+    {
+        return SendMove(0, 0, -y, time, isLinearMode);
+    }
+
 	/// <summary>Moves the arms backward by the specified amount.</summary>
 	/// <param name="y">Number of movement steps backward (positive values).</param>
 	/// <param name="time">Movement duration in milliseconds.</param>
-	/// <param name="isLinearMode"><c>true</c> for linear movement,
-	/// <c>false</c> for sinusoidal (default: <c>true</c>).</param>
-	/// <returns>A <see cref="MovementResult"/> indicating the validation status of the movement command.</returns>
+	/// <param name="isLinearMode">
+	///     <c>true</c> for linear movement,
+	///     <c>false</c> for sinusoidal (default: <c>true</c>).
+	/// </param>
+	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
 	public MovementResult MoveBackward(int y, int time, bool isLinearMode = true)
-	{
-		return MoveForward(-y, time, isLinearMode);
-	}
-	
+    {
+        return MoveForward(-y, time, isLinearMode);
+    }
+
 	/// <summary>
-	/// Stretches the arms outward symmetrically.
+	///     Stretches the arms outward symmetrically.
 	/// </summary>
 	/// <param name="stretchX">The number of steps for each arm.</param>
 	/// <param name="time">The duration of the stretch in milliseconds.</param>
-	/// <param name="isLinearMode"><c>true</c> for linear movement,
-	/// <c>false</c> for sinusoidal (default: <c>true</c>).</param>
-	/// <returns>A <see cref="MovementResult"/> indicating the validation status of the movement command.</returns>
+	/// <param name="isLinearMode">
+	///     <c>true</c> for linear movement,
+	///     <c>false</c> for sinusoidal (default: <c>true</c>).
+	/// </param>
+	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
 	public MovementResult Stretch(int stretchX, int time, bool isLinearMode = true)
-	{
-		return SendMove(stretchX / 2, stretchX / 2, 0, time, isLinearMode);
-	}
+    {
+        return SendMove(stretchX / 2, stretchX / 2, 0, time, isLinearMode);
+    }
 
 	/// <summary>
-	///		Stretches the arms outward while maintaining the current membrane position.
+	///     Stretches the arms outward while maintaining the current membrane position.
 	/// </summary>
 	/// <remarks>
-	///		The stretch distance is distributed between the left and right arms based on
-	///		their current positions, the configured gap between the arms, and the membrane
-	///		bracket sizes. This ensures that the membrane remains centered during stretching,
-	///		even if the arms are not symmetrically positioned.
+	///     The stretch distance is distributed between the left and right arms based on
+	///     their current positions, the configured gap between the arms, and the membrane
+	///     bracket sizes. This ensures that the membrane remains centered during stretching,
+	///     even if the arms are not symmetrically positioned.
 	/// </remarks>
 	/// <param name="stretchX">The total number of stretch steps to distribute between both arms.</param>
 	/// <param name="time">The duration of the stretch movement in milliseconds.</param>
 	/// <param name="isLinearMode">
-	///		<c>true</c> for linear movement,
-	///		<c>false</c> for sinusoidal movement (default: <c>true</c>).
+	///     <c>true</c> for linear movement,
+	///     <c>false</c> for sinusoidal movement (default: <c>true</c>).
 	/// </param>
-	/// <returns>A <see cref="MovementResult"/> indicating the validation status of the movement command.</returns>
+	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
 	public MovementResult StretchBalanced(int stretchX, int time, bool isLinearMode = true)
-	{
-		var gap = StretcherConfig.GapBetweenArmsRange * StretcherConfig.StepsPerMicrometer;
-		var leftBracketSize = StretcherConfig.LeftMembraneBracketSize * StretcherConfig.StepsPerMicrometer;
-		var rightBracketSize = StretcherConfig.RightMembraneBracketSize * StretcherConfig.StepsPerMicrometer;
+    {
+        var gap = StretcherConfig.GapBetweenArmsRange * StretcherConfig.StepsPerMicrometer;
+        var leftBracketSize = StretcherConfig.LeftMembraneBracketSize * StretcherConfig.StepsPerMicrometer;
+        var rightBracketSize = StretcherConfig.RightMembraneBracketSize * StretcherConfig.StepsPerMicrometer;
 
 
-		var currentPositionRatio = (LeftArm + gap / 2 - leftBracketSize) / (RightArm + LeftArm + gap - leftBracketSize - rightBracketSize);
+        var currentPositionRatio = (LeftArm + gap / 2 - leftBracketSize) /
+                                   (RightArm + LeftArm + gap - leftBracketSize - rightBracketSize);
 
-		var leftArmStretchX = (int)Math.Round(stretchX * currentPositionRatio);
-		var rightArmStretchX = stretchX - leftArmStretchX;
+        var leftArmStretchX = (int)Math.Round(stretchX * currentPositionRatio);
+        var rightArmStretchX = stretchX - leftArmStretchX;
 
-		return SendMove(rightArmStretchX, leftArmStretchX, 0, time, isLinearMode);
-	}
-	
+        return SendMove(rightArmStretchX, leftArmStretchX, 0, time, isLinearMode);
+    }
+
 	/// <summary>
-	/// Contracts the arms inward symmetrically.
+	///     Contracts the arms inward symmetrically.
 	/// </summary>
 	/// <param name="contractX">The number of steps for each arm.</param>
 	/// <param name="time">The duration of the contract in milliseconds.</param>
-	/// <param name="isLinearMode"><c>true</c> for linear movement,
-	/// <c>false</c> for sinusoidal (default: <c>true</c>).</param>
-	/// <returns>A <see cref="MovementResult"/> indicating the validation status of the movement command.</returns>
+	/// <param name="isLinearMode">
+	///     <c>true</c> for linear movement,
+	///     <c>false</c> for sinusoidal (default: <c>true</c>).
+	/// </param>
+	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
 	public MovementResult Contract(int contractX, int time, bool isLinearMode = true)
-	{
-		return Stretch(-contractX, time, isLinearMode);
-	}
+    {
+        return Stretch(-contractX, time, isLinearMode);
+    }
 
 	/// <summary>
-	///		Contracts the arms inward while maintaining the current membrane position.
+	///     Contracts the arms inward while maintaining the current membrane position.
 	/// </summary>
 	/// <remarks>
-	///		This method is the inverse of <see cref="StretchBalanced"/> and distributes
-	///		the contraction distance proportionally between both arms to keep the membrane
-	///		centered.
+	///     This method is the inverse of <see cref="StretchBalanced" /> and distributes
+	///     the contraction distance proportionally between both arms to keep the membrane
+	///     centered.
 	/// </remarks>
 	/// <param name="contractX">The total number of contraction steps to distribute between both arms.</param>
 	/// <param name="time">The duration of the contraction movement in milliseconds.</param>
 	/// <param name="isLinearMode">
-	///		<c>true</c> for linear movement,
-	///		<c>false</c> for sinusoidal movement (default: <c>true</c>).
+	///     <c>true</c> for linear movement,
+	///     <c>false</c> for sinusoidal movement (default: <c>true</c>).
 	/// </param>
-	/// <returns>A <see cref="MovementResult"/> indicating the validation status of the movement command.</returns>
+	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
 	public MovementResult ContractBalanced(int contractX, int time, bool isLinearMode = true)
-	{
-		return StretchBalanced(-contractX, time, isLinearMode);
-	}
-	
-	/// <summary>
-	/// Sends a command to stop any ongoing movement of the device.
-	/// After usage, the stretcher must be re-initialized.
-	/// </summary>
-	public void Stop()
-	{
-		_serialManager.SendMessage("H");
-	}
+    {
+        return StretchBalanced(-contractX, time, isLinearMode);
+    }
 
 	/// <summary>
-	/// Handles the response received from the serial port.
+	///     Sends a command to stop any ongoing movement of the device.
+	///     After usage, the stretcher must be re-initialized.
+	/// </summary>
+	public void Stop()
+    {
+        _serialManager.SendMessage("H");
+    }
+
+	/// <summary>
+	///     Handles the response received from the serial port.
 	/// </summary>
 	/// <param name="sender">The source of the event, typically the serial port.</param>
 	/// <param name="e">The event arguments containing data about the received serial data.</param>
-	private void HandleResponse(object sender, SerialDataReceivedEventArgs e)	{
-		var data = ((SerialPort) sender).ReadTo("\u0003");
+	private void HandleResponse(object sender, SerialDataReceivedEventArgs e)
+    {
+        var data = ((SerialPort)sender).ReadTo("\u0003");
 
-		if (string.IsNullOrWhiteSpace(data))
-			return;
-		
-		if (data.StartsWith('\u0002'))
-			data = data[1..];
+        if (string.IsNullOrWhiteSpace(data))
+            return;
 
-		ApiLog.Log.Debug("Received data from device: {0}", data.Trim());
+        if (data.StartsWith('\u0002'))
+            data = data[1..];
 
-		switch (data.ElementAt(0))
-		{
-			case 'v':			
-				ApiLog.Log.Information("Device version: {0}", data[1..].Trim());
-				DataUpdateHandler?.Invoke();
-				
-				break;
-			case 'R':
-				try
-				{
-					var motorPositions = data[1..].Trim().Split(';');
-					if (motorPositions.Length != 3)
-						throw new IOException("Invalid motor positions format.");
+        ApiLog.Log.Debug("Received data from device: {0}", data.Trim());
 
-					// The first value of motorPositions represents the right arm, second the left arm, third the Y-axis
-					RightArm = int.Parse(motorPositions[0], CultureInfo.InvariantCulture);
-					LeftArm = int.Parse(motorPositions[1], CultureInfo.InvariantCulture);
-					YAxis = int.Parse(motorPositions[2], CultureInfo.InvariantCulture);
+        switch (data.ElementAt(0))
+        {
+            case 'v':
+                ApiLog.Log.Information("Device version: {0}", data[1..].Trim());
+                DataUpdateHandler?.Invoke();
+
+                break;
+            case 'R':
+                try
+                {
+                    var motorPositions = data[1..].Trim().Split(';');
+                    if (motorPositions.Length != 3)
+                        throw new IOException("Invalid motor positions format.");
+
+                    // The first value of motorPositions represents the right arm, second the left arm, third the Y-axis
+                    RightArm = int.Parse(motorPositions[0], CultureInfo.InvariantCulture);
+                    LeftArm = int.Parse(motorPositions[1], CultureInfo.InvariantCulture);
+                    YAxis = int.Parse(motorPositions[2], CultureInfo.InvariantCulture);
 
 					DataUpdateHandler?.Invoke();
 				}

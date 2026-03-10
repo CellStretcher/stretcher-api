@@ -62,7 +62,7 @@ public class SerialManager : IDisposable, ISerialManager
             _serialPort.Open();
 
             _serialPort.DataReceived += callback;
-            
+
             _osw = new StreamWriter(_serialPort.BaseStream);
 
             ApiLog.Log.Information("Connected to serial port {0} at {1} baud.", portName, baudRate);
@@ -73,34 +73,34 @@ public class SerialManager : IDisposable, ISerialManager
             throw;
         }
     }
-    
+
     /// <summary>
-    /// Sends a message to the connected device via the serial port.
+    ///     Sends a message to the connected device via the serial port.
     /// </summary>
     /// <param name="message"> The message to be sent. </param>
     /// <exception cref="System.InvalidOperationException">
-    /// Thrown if the output stream is not initialized.
+    ///     Thrown if the output stream is not initialized.
     /// </exception>
     void ISerialManager.SendMessage(string message)
     {
         ApiLog.Log.Debug("Sending message: {message}", message);
 
-        if (_osw is null) 
+        if (_osw is null)
             throw new InvalidOperationException("Output stream not initialized.");
-        
+
         // The message is wrapped with start (`\u0002`) and end (`\u0003`) markers as per protocol.
         _osw.Write("\u0002" + message + "\u0003");
         _osw.Flush();
     }
-    
+
     /// <summary>
-    /// Closes the serial port connection if it is open and releases the associated resources.
+    ///     Closes the serial port connection if it is open and releases the associated resources.
     /// </summary>
     void ISerialManager.Close()
     {
-        if (_serialPort is not { IsOpen: true }) 
+        if (_serialPort is not { IsOpen: true })
             return;
-        
+
         _serialPort.Close();
         _osw?.Close();
         ApiLog.Log.Information("Serial port closed.");
