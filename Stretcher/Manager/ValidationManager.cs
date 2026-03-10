@@ -67,24 +67,24 @@ public static class ValidationManager
 
         // Validate right arm movement constraints
         if (GetTimeBase(Math.Abs(rightX), time, isLinearMode) >= overflowValue)
-            errors.Add((MovementComponent.RightArm, ValidationError.MaxSpeedExceeded));
+            errors.Add((MovementComponent.RightArm, ValidationError.MinSpeedExceeded));
 
         if (GetMinTime(Math.Abs(rightX)) > time)
-            errors.Add((MovementComponent.RightArm, ValidationError.MinTimeExceeded));
+            errors.Add((MovementComponent.RightArm, ValidationError.MaxSpeedExceeded));
 
         // Validate left arm movement constraints
         if (GetTimeBase(Math.Abs(leftX), time, isLinearMode) >= overflowValue)
-            errors.Add((MovementComponent.LeftArm, ValidationError.MaxSpeedExceeded));
+            errors.Add((MovementComponent.LeftArm, ValidationError.MinSpeedExceeded));
 
         if (GetMinTime(Math.Abs(leftX)) > time)
-            errors.Add((MovementComponent.LeftArm, ValidationError.MinTimeExceeded));
+            errors.Add((MovementComponent.LeftArm, ValidationError.MaxSpeedExceeded));
 
         // Validate Y-axis movement constraints
         if (GetTimeBase(Math.Abs(y), time, isLinearMode) >= overflowValue)
-            errors.Add((MovementComponent.YAxis, ValidationError.MaxSpeedExceeded));
+            errors.Add((MovementComponent.YAxis, ValidationError.MinSpeedExceeded));
 
         if (GetMinTime(Math.Abs(y)) > time)
-            errors.Add((MovementComponent.YAxis, ValidationError.MinTimeExceeded));
+            errors.Add((MovementComponent.YAxis, ValidationError.MaxSpeedExceeded));
 
         // Return success if no errors, otherwise return failure with all errors
         if (errors.Count == 0)
