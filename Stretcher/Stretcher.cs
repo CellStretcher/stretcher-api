@@ -102,12 +102,18 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <param name="time">The duration of the movement in milliseconds.</param>
 	/// <param name="isLinearMode">Specifies whether the movement is linear (true) or sinusoidal (false),
 	/// default is true.</param>
-	public void SendMove(int rightX, int leftX, int y, int time, bool isLinearMode = true)
+	/// <returns>A <see cref="MovementResult"/> indicating the validation status of the movement command.</returns>
+	public MovementResult SendMove(int rightX, int leftX, int y, int time, bool isLinearMode = true)
 	{
+		var res = ValidationManager.ValidateMove(StretcherConfig, RightArm, LeftArm, YAxis, rightX, leftX, y, time, isLinearMode);
+		if (!res.IsValid) 
+			return res;
+		
 		var moveMode = isLinearMode ? "L" : "S";
 		// The first value of the command controls the right arm, second the left arm, third the Y-axis
 		var msg = $"M;{moveMode};{FormatSigned(rightX)};{FormatSigned(leftX)};{FormatSigned(y)};{time:00000}";
 		_serialManager.SendMessage(msg);
+		return res;
 	}
 	
 	/// <summary>Moves the arms to the left by the specified number of steps.</summary>
@@ -117,19 +123,19 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// (default: <see cref="ControlMode.BothArms"/>).</param>
 	/// <param name="isLinearMode"><c>true</c> for linear movement,
 	/// <c>false</c> for sinusoidal (default: <c>true</c>).</param>
-	public void MoveLeft(int leftX, int time, ControlMode controlMode = ControlMode.BothArms, bool isLinearMode = true)
+	/// <returns>A <see cref="MovementResult"/> indicating the validation status of the movement command.</returns>
+	public MovementResult MoveLeft(int leftX, int time, ControlMode controlMode = ControlMode.BothArms, bool isLinearMode = true)
 	{
 		switch (controlMode)
 		{
 			case ControlMode.LeftArm:
-				SendMove(0, leftX, 0, time, isLinearMode);
-				break;
+				return SendMove(0, leftX, 0, time, isLinearMode);
 			case ControlMode.RightArm:
-				SendMove(-leftX, 0, 0, time, isLinearMode);
-				break;
+				return SendMove(-leftX, 0, 0, time, isLinearMode);
 			case ControlMode.BothArms:
-				SendMove(-leftX, leftX, 0, time, isLinearMode);
-				break;
+				return SendMove(-leftX, leftX, 0, time, isLinearMode);
+			default:
+				return new MovementResult();
 		}
 	}
 	
@@ -140,9 +146,10 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// (default: <see cref="ControlMode.BothArms"/>).</param>
 	/// <param name="isLinearMode"><c>true</c> for linear movement,
 	/// <c>false</c> for sinusoidal (default: <c>true</c>).</param>
-	public void MoveRight(int rightX, int time, ControlMode controlMode = ControlMode.BothArms, bool isLinearMode = true)
+	/// <returns>A <see cref="MovementResult"/> indicating the validation status of the movement command.</returns>
+	public MovementResult MoveRight(int rightX, int time, ControlMode controlMode = ControlMode.BothArms, bool isLinearMode = true)
 	{
-		MoveLeft(-rightX, time, controlMode, isLinearMode);
+		return MoveLeft(-rightX, time, controlMode, isLinearMode);
 	}
 	
 	/// <summary>Moves the arms forward by the specified amount.</summary>
@@ -150,9 +157,10 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <param name="time">Movement duration in milliseconds.</param>
 	/// <param name="isLinearMode"><c>true</c> for linear movement,
 	/// <c>false</c> for sinusoidal (default: <c>true</c>).</param>
-	public void MoveForward(int y, int time, bool isLinearMode = true)
+	/// <returns>A <see cref="MovementResult"/> indicating the validation status of the movement command.</returns>
+	public MovementResult MoveForward(int y, int time, bool isLinearMode = true)
 	{
-		SendMove(0, 0, -y, time, isLinearMode);
+		return SendMove(0, 0, -y, time, isLinearMode);
 	}
 	
 	/// <summary>Moves the arms backward by the specified amount.</summary>
@@ -160,9 +168,10 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <param name="time">Movement duration in milliseconds.</param>
 	/// <param name="isLinearMode"><c>true</c> for linear movement,
 	/// <c>false</c> for sinusoidal (default: <c>true</c>).</param>
-	public void MoveBackward(int y, int time, bool isLinearMode = true)
+	/// <returns>A <see cref="MovementResult"/> indicating the validation status of the movement command.</returns>
+	public MovementResult MoveBackward(int y, int time, bool isLinearMode = true)
 	{
-		MoveForward(-y, time, isLinearMode);
+		return MoveForward(-y, time, isLinearMode);
 	}
 	
 	/// <summary>
@@ -172,9 +181,10 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <param name="time">The duration of the stretch in milliseconds.</param>
 	/// <param name="isLinearMode"><c>true</c> for linear movement,
 	/// <c>false</c> for sinusoidal (default: <c>true</c>).</param>
-	public void Stretch(int stretchX, int time, bool isLinearMode = true)
+	/// <returns>A <see cref="MovementResult"/> indicating the validation status of the movement command.</returns>
+	public MovementResult Stretch(int stretchX, int time, bool isLinearMode = true)
 	{
-		SendMove(stretchX / 2, stretchX / 2, 0, time, isLinearMode);
+		return SendMove(stretchX / 2, stretchX / 2, 0, time, isLinearMode);
 	}
 
 	/// <summary>
@@ -192,7 +202,8 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///		<c>true</c> for linear movement,
 	///		<c>false</c> for sinusoidal movement (default: <c>true</c>).
 	/// </param>
-	public void StretchBalanced(int stretchX, int time, bool isLinearMode = true)
+	/// <returns>A <see cref="MovementResult"/> indicating the validation status of the movement command.</returns>
+	public MovementResult StretchBalanced(int stretchX, int time, bool isLinearMode = true)
 	{
 		var gap = StretcherConfig.GapBetweenArmsRange * StretcherConfig.StepsPerMicrometer;
 		var leftBracketSize = StretcherConfig.LeftMembraneBracketSize * StretcherConfig.StepsPerMicrometer;
@@ -204,7 +215,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 		var leftArmStretchX = (int)Math.Round(stretchX * currentPositionRatio);
 		var rightArmStretchX = stretchX - leftArmStretchX;
 
-		SendMove(rightArmStretchX, leftArmStretchX, 0, time, isLinearMode);
+		return SendMove(rightArmStretchX, leftArmStretchX, 0, time, isLinearMode);
 	}
 	
 	/// <summary>
@@ -214,9 +225,10 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <param name="time">The duration of the contract in milliseconds.</param>
 	/// <param name="isLinearMode"><c>true</c> for linear movement,
 	/// <c>false</c> for sinusoidal (default: <c>true</c>).</param>
-	public void Contract(int contractX, int time, bool isLinearMode = true)
+	/// <returns>A <see cref="MovementResult"/> indicating the validation status of the movement command.</returns>
+	public MovementResult Contract(int contractX, int time, bool isLinearMode = true)
 	{
-		Stretch(-contractX, time, isLinearMode);
+		return Stretch(-contractX, time, isLinearMode);
 	}
 
 	/// <summary>
@@ -233,9 +245,10 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///		<c>true</c> for linear movement,
 	///		<c>false</c> for sinusoidal movement (default: <c>true</c>).
 	/// </param>
-	public void ContractBalanced(int contractX, int time, bool isLinearMode = true)
+	/// <returns>A <see cref="MovementResult"/> indicating the validation status of the movement command.</returns>
+	public MovementResult ContractBalanced(int contractX, int time, bool isLinearMode = true)
 	{
-		StretchBalanced(-contractX, time, isLinearMode);
+		return StretchBalanced(-contractX, time, isLinearMode);
 	}
 	
 	/// <summary>
