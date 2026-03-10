@@ -19,6 +19,11 @@ public enum MovementComponent
 	///     The position update for the Y-axis.
 	/// </summary>
 	YAxis,
+	
+	/// <summary>
+	///     The position update of both arms and the resulting relative position.
+	/// </summary>
+	BothArms,
 
 	/// <summary>
 	///     The time parameter of the movement.

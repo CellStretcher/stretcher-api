@@ -87,6 +87,14 @@ public class StretcherConfig
     ///     This value is based on manual measurement and the usage of <see cref="MicrometersPerStep" />.
     /// </remarks>
     public float GapBetweenArmsRange { get; set; } = 14907.3f;
+    
+    /// <summary>
+    ///     Threshold value for the gap between the arms in micrometers.
+    /// </summary>
+    /// <remarks>
+    ///     This value is used to determine the acceptable range for the gap between the arms.
+    /// </remarks>
+    public float GapThreshold { get; set; } = 5000f;
 
     /// <summary>
     ///     The Size of the left membrane bracket in micrometers measured from the center of the arm to the edge of the

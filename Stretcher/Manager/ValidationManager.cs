@@ -57,7 +57,13 @@ public static class ValidationManager
 
         if (yAxis + y > config.YMax)
             errors.Add((MovementComponent.YAxis, ValidationError.MaxPositionExceeded));
-
+        
+        // Validate gap between arms to prevent collision
+        var actualGap = rightArm + rightX + leftArm + leftX + config.GapBetweenArmsRange * config.StepsPerMicrometer;
+        var minGap = (config.LeftMembraneBracketSize + config.RightMembraneBracketSize) * config.StepsPerMicrometer + config.GapThreshold;
+        if (actualGap < minGap)
+            errors.Add((MovementComponent.BothArms, ValidationError.MinRangeExceeded));
+            
         // Validate overall time parameter
         if (time <= 0)
             errors.Add((MovementComponent.Time, ValidationError.MinTimeExceeded));

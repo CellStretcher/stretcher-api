@@ -37,5 +37,10 @@ public enum ValidationError
 	///     change is too large.
 	///     Used values are based on the firmware implementation.
 	/// </summary>
-	MaxSpeedExceeded
+	MaxSpeedExceeded,
+	
+	/// <summary>
+	///     The minimum distance limit between both arms was exceeded. This occurs when they move to close together.
+	/// </summary>
+	MinRangeExceeded
 }
