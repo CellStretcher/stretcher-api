@@ -58,6 +58,10 @@ public static class JsonSchema
                                                                              "type": "number",
                                                                              "description": "The gap between the range of the two arms in micrometers."
                                                                            },
+                                                                           "gapThreshold": {
+                                                                             "type": "number",
+                                                                             "description": "Threshold value for the gap between the arms in micrometers."
+                                                                           },
                                                                            "leftMembraneBracketSize": {
                                                                              "type": "number",
                                                                              "description": "The Size of the left membrane bracket in micrometers measured from the center of the arm to the edge of the bracket."
