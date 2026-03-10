@@ -80,6 +80,7 @@ public static class JsonSchema
                                                                            "yMin",
                                                                            "micrometersPerStep",
                                                                            "gapBetweenArmsRange",
+                                                                           "gapThreshold",
                                                                            "leftMembraneBracketSize",
                                                                            "rightMembraneBracketSize"
                                                                          ],
