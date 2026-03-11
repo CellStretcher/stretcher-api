@@ -70,6 +70,37 @@ public static class JsonSchema
                                                                              "type": "number",
                                                                              "description": "The Size of the right membrane bracket in micrometers measured from the center of the arm to the edge of the bracket."
                                                                            },
+                                                                           "allowAsymmetricCompletion": {
+                                                                             "type": "boolean",
+                                                                             "description": "Indicates whether asymmetric movement completion is allowed during the operation of the stretcher device."
+                                                                           },
+                                                                           "autoCorrectInvalidMovements": {
+                                                                             "type": "boolean",
+                                                                             "description": "Indicates whether invalid movements should be automatically corrected by the system."
+                                                                           },
+                                                                           "firmwareOverflowValue": {
+                                                                             "type": "integer",
+                                                                             "minimum": 1,
+                                                                             "description": "The value that causes an overflow in the firmware."
+                                                                           },
+                                                                           "firmwareMinStepTime": {
+                                                                             "type": "number",
+                                                                             "minimum": 0,
+                                                                             "description": "The minimum time per movement step used in firmware timing calculations."
+                                                                           },
+                                                                           "firmwareTimeBase": {
+                                                                             "type": "number",
+                                                                             "minimum": 0,
+                                                                             "description": "The time base constant from the firmware motion profile calculation."
+                                                                           },
+                                                                           "firmwareLinearModeSpeedOffset": {
+                                                                             "type": "integer",
+                                                                             "description": "The linear motion mode offset value from the firmware."
+                                                                           },
+                                                                           "firmwareSinusoidalModeSpeedOffset": {
+                                                                             "type": "integer",
+                                                                             "description": "The maximum sinusoidal motion mode offset value from the firmware."
+                                                                           }
                                                                          },
                                                                          "required": [
                                                                            "leftArmXMax",
@@ -82,7 +113,14 @@ public static class JsonSchema
                                                                            "gapBetweenArmsRange",
                                                                            "gapThreshold",
                                                                            "leftMembraneBracketSize",
-                                                                           "rightMembraneBracketSize"
+                                                                           "rightMembraneBracketSize",
+                                                                           "allowAsymmetricCompletion",
+                                                                           "autoCorrectInvalidMovements",
+                                                                           "firmwareOverflowValue",
+                                                                           "firmwareMinStepTime",
+                                                                           "firmwareTimeBase",
+                                                                           "firmwareLinearModeSpeedOffset",
+                                                                           "firmwareSinusoidalModeSpeedOffset"
                                                                          ],
                                                                          "additionalProperties": false
                                                                        }
