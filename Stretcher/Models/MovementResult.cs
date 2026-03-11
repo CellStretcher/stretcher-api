@@ -9,7 +9,7 @@ public record MovementResult
 	/// <summary>
 	///     Indicates whether the movement validation was successful.
 	/// </summary>
-	public bool IsValid { get; set; }
+	public MovementResultStatus Status { get; set; } = MovementResultStatus.Failure;
 
 	/// <summary>
 	///     A list of movement components and their associated validation errors.
@@ -20,7 +20,7 @@ public record MovementResult
 	/// <summary>
 	///     Creates a successful movement result.
 	/// </summary>
-	public static MovementResult Success() => new() { IsValid = true };
+	public static MovementResult Success() => new() { Status = MovementResultStatus.Success };
 
 	/// <summary>
 	///     Creates a failed movement result with error(s).
@@ -28,7 +28,7 @@ public record MovementResult
 	/// <param name="errors">A list of movement components and their validation errors.</param>
 	public static MovementResult Failure(List<(MovementComponent Component, ValidationError Error)> errors) => new()
 		{
-			IsValid = false, 
+			Status = MovementResultStatus.Failure, 
 			Errors = errors
 		};
 }
