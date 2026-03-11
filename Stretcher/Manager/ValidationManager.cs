@@ -13,83 +13,75 @@ public static class ValidationManager
 	///     Validates a movement command against position limits, time constraints, and speed limitations.
 	///     Performs all validations and collects all validation errors found.
 	/// </summary>
+	/// <param name="config">The stretcher configuration containing limit values.</param>
 	/// <param name="rightArm">The current position of the right arm.</param>
 	/// <param name="leftArm">The current position of the left arm.</param>
 	/// <param name="yAxis">The current position of the Y-axis.</param>
-	/// <param name="rightX">The number of movement steps for the right arm.</param>
-	/// <param name="leftX">The number of movement steps for the left arm.</param>
-	/// <param name="y">The movement steps for the Y-axis.</param>
-	/// <param name="time">The duration of the movement in milliseconds.</param>
-	/// <param name="config">The stretcher configuration containing limit values.</param>
-	/// <param name="isLinearMode">Indicates whether the movement uses linear (true) or sinusoidal (false) motion.</param>
+	/// <param name="movement">The <see cref="Movement"/> struct containing all movement parameters.</param>
 	/// <returns>A ValidationResult indicating success or containing a list of all errors encountered.</returns>
 	public static MovementResult ValidateMove(
         StretcherConfig config,
         int rightArm,
         int leftArm,
         int yAxis,
-        int rightX,
-        int leftX,
-        int y,
-        int time,
-        bool isLinearMode = true)
+        Movement movement)
     {
         const int overflowValue = 65536;
         var errors = new List<(MovementComponent Component, ValidationError Error)>();
 
         // Validate right arm position limits
-        if (rightArm + rightX < config.RightArmXMin)
+        if (rightArm + movement.RightX < config.RightArmXMin)
             errors.Add((MovementComponent.RightArm, ValidationError.MinPositionExceeded));
 
-        if (rightArm + rightX > config.RightArmXMax)
+        if (rightArm + movement.RightX > config.RightArmXMax)
             errors.Add((MovementComponent.RightArm, ValidationError.MaxPositionExceeded));
 
         // Validate left arm position limits
-        if (leftArm + leftX < config.LeftArmXMin)
+        if (leftArm + movement.LeftX < config.LeftArmXMin)
             errors.Add((MovementComponent.LeftArm, ValidationError.MinPositionExceeded));
 
-        if (leftArm + leftX > config.LeftArmXMax)
+        if (leftArm + movement.LeftX > config.LeftArmXMax)
             errors.Add((MovementComponent.LeftArm, ValidationError.MaxPositionExceeded));
 
         // Validate Y-axis position limits
-        if (yAxis + y < config.YMin)
+        if (yAxis + movement.Y < config.YMin)
             errors.Add((MovementComponent.YAxis, ValidationError.MinPositionExceeded));
 
-        if (yAxis + y > config.YMax)
+        if (yAxis + movement.Y > config.YMax)
             errors.Add((MovementComponent.YAxis, ValidationError.MaxPositionExceeded));
         
         // Validate gap between arms to prevent collision
-        var actualGap = rightArm + rightX + leftArm + leftX + config.GapBetweenArmsRange * config.StepsPerMicrometer;
+        var actualGap = rightArm + movement.RightX + leftArm + movement.LeftX + config.GapBetweenArmsRange * config.StepsPerMicrometer;
         var minGap = (config.LeftMembraneBracketSize + config.RightMembraneBracketSize) * config.StepsPerMicrometer + config.GapThreshold;
         if (actualGap < minGap)
             errors.Add((MovementComponent.BothArms, ValidationError.MinRangeExceeded));
             
         // Validate overall time parameter
-        if (time <= 0)
+        if (movement.Time <= 0)
             errors.Add((MovementComponent.Time, ValidationError.MinTimeExceeded));
 
-        if (time >= overflowValue)
+        if (movement.Time >= overflowValue)
             errors.Add((MovementComponent.Time, ValidationError.MaxTimeExceeded));
 
         // Validate right arm movement constraints
-        if (GetTimeBase(Math.Abs(rightX), time, isLinearMode) >= overflowValue)
+        if (GetTimeBase(Math.Abs(movement.RightX), movement.Time, movement.IsLinearMode) >= overflowValue)
             errors.Add((MovementComponent.RightArm, ValidationError.MinSpeedExceeded));
 
-        if (GetMinTime(Math.Abs(rightX)) > time)
+        if (GetMinTime(Math.Abs(movement.RightX)) > movement.Time)
             errors.Add((MovementComponent.RightArm, ValidationError.MaxSpeedExceeded));
 
         // Validate left arm movement constraints
-        if (GetTimeBase(Math.Abs(leftX), time, isLinearMode) >= overflowValue)
+        if (GetTimeBase(Math.Abs(movement.LeftX), movement.Time, movement.IsLinearMode) >= overflowValue)
             errors.Add((MovementComponent.LeftArm, ValidationError.MinSpeedExceeded));
 
-        if (GetMinTime(Math.Abs(leftX)) > time)
+        if (GetMinTime(Math.Abs(movement.LeftX)) > movement.Time)
             errors.Add((MovementComponent.LeftArm, ValidationError.MaxSpeedExceeded));
 
         // Validate Y-axis movement constraints
-        if (GetTimeBase(Math.Abs(y), time, isLinearMode) >= overflowValue)
+        if (GetTimeBase(Math.Abs(movement.Y), movement.Time, movement.IsLinearMode) >= overflowValue)
             errors.Add((MovementComponent.YAxis, ValidationError.MinSpeedExceeded));
 
-        if (GetMinTime(Math.Abs(y)) > time)
+        if (GetMinTime(Math.Abs(movement.Y)) > movement.Time)
             errors.Add((MovementComponent.YAxis, ValidationError.MaxSpeedExceeded));
 
         // Return success if no errors, otherwise return failure with all errors

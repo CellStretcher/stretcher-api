@@ -96,25 +96,21 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <summary>
 	///     Sends a movement command to the device.
 	/// </summary>
-	/// <param name="rightX">The number of movement steps for the right arm.</param>
-	/// <param name="leftX">The number of movement steps for the left arm.</param>
-	/// <param name="y">The movement steps for the second axis.</param>
-	/// <param name="time">The duration of the movement in milliseconds.</param>
-	/// <param name="isLinearMode">
-	///     Specifies whether the movement is linear (true) or sinusoidal (false),
-	///     default is true.
-	/// </param>
+	/// <param name="movement">A <see cref="Movement"/> struct containing all movement parameters.</param>
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
-	public MovementResult SendMove(int rightX, int leftX, int y, int time, bool isLinearMode = true)
+	public MovementResult SendMove(Movement movement)
     {
-        var res = ValidationManager.ValidateMove(StretcherConfig, RightArm, LeftArm, YAxis, rightX, leftX, y, time,
-            isLinearMode);
+        var res = ValidationManager.ValidateMove(StretcherConfig, RightArm, LeftArm, YAxis, movement);
         if (!res.IsValid)
             return res;
 
-        var moveMode = isLinearMode ? "L" : "S";
+        var moveMode = movement.IsLinearMode ? "L" : "S";
         // The first value of the command controls the right arm, second the left arm, third the Y-axis
-        var msg = $"M;{moveMode};{FormatSigned(rightX)};{FormatSigned(leftX)};{FormatSigned(y)};{time:00000}";
+        var msg = $"M;{moveMode};" +
+                  $"{FormatSigned(movement.RightX)};" +
+                  $"{FormatSigned(movement.LeftX)};" +
+                  $"{FormatSigned(movement.Y)};" +
+                  $"{movement.Time:00000}";
         _serialManager.SendMessage(msg);
         return res;
     }
@@ -137,11 +133,11 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
         switch (controlMode)
         {
             case ControlMode.LeftArm:
-                return SendMove(0, leftX, 0, time, isLinearMode);
+                return SendMove(new Movement(0, leftX, 0, time, isLinearMode));
             case ControlMode.RightArm:
-                return SendMove(-leftX, 0, 0, time, isLinearMode);
+                return SendMove(new Movement(-leftX, 0, 0, time, isLinearMode));
             case ControlMode.BothArms:
-                return SendMove(-leftX, leftX, 0, time, isLinearMode);
+                return SendMove(new Movement(-leftX, leftX, 0, time, isLinearMode));
             default:
                 return new MovementResult();
         }
@@ -175,7 +171,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
 	public MovementResult MoveForward(int y, int time, bool isLinearMode = true)
     {
-        return SendMove(0, 0, -y, time, isLinearMode);
+        return SendMove(new Movement(0, 0, -y, time, isLinearMode));
     }
 
 	/// <summary>Moves the arms backward by the specified amount.</summary>
@@ -203,7 +199,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
 	public MovementResult Stretch(int stretchX, int time, bool isLinearMode = true)
     {
-        return SendMove(stretchX / 2, stretchX / 2, 0, time, isLinearMode);
+        return SendMove(new Movement(stretchX / 2, stretchX / 2, 0, time, isLinearMode));
     }
 
 	/// <summary>
@@ -235,7 +231,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
         var leftArmStretchX = (int)Math.Round(stretchX * currentPositionRatio);
         var rightArmStretchX = stretchX - leftArmStretchX;
 
-        return SendMove(rightArmStretchX, leftArmStretchX, 0, time, isLinearMode);
+        return SendMove(new Movement(rightArmStretchX, leftArmStretchX, 0, time, isLinearMode));
     }
 
 	/// <summary>
