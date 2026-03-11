@@ -16,7 +16,7 @@ public record MovementResult
 	///     Empty if validation was successful.
 	/// </summary>
 	public List<(MovementComponent Component, ValidationError Error)> Errors { get; set; } = [];
-	
+
 	/// <summary>
 	///     The corrected movement after validation, if applicable.
 	/// </summary>

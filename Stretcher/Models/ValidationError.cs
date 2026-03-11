@@ -33,12 +33,12 @@ public enum ValidationError
 	///     Used values are based on the firmware implementation.
 	/// </summary>
 	MaxSpeedExceeded,
-	
+
 	/// <summary>
 	///     The minimum distance limit between both arms was exceeded. This occurs when they move to close together.
 	/// </summary>
 	MinRangeExceeded,
-	
+
 	/// <summary>
 	///     Indicates that asymmetric completion of movements is not allowed.
 	/// </summary>

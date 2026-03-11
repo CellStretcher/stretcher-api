@@ -96,7 +96,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <summary>
 	///     Sends a movement command to the device.
 	/// </summary>
-	/// <param name="movement">A <see cref="Movement"/> struct containing all movement parameters.</param>
+	/// <param name="movement">A <see cref="Movement" /> struct containing all movement parameters.</param>
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
 	public MovementResult SendMove(Movement movement)
     {
@@ -104,16 +104,16 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 
         if (res.Status is MovementResultStatus.Failure)
         {
-	        if (!StretcherConfig.AutoCorrectInvalidMovements)
-		        return res;
+            if (!StretcherConfig.AutoCorrectInvalidMovements)
+                return res;
 
-	        res = ValidationManager.CorrectMovement(RightArm, LeftArm, YAxis, movement, res, StretcherConfig);
-	        if (res.Status is MovementResultStatus.FailureDespiteCorrection)
-		        return res;
-	        
-	        movement = res.CorrectedMovement;
+            res = ValidationManager.CorrectMovement(RightArm, LeftArm, YAxis, movement, res, StretcherConfig);
+            if (res.Status is MovementResultStatus.FailureDespiteCorrection)
+                return res;
+
+            movement = res.CorrectedMovement;
         }
-        
+
         var moveMode = movement.IsLinearMode ? "L" : "S";
         // The first value of the command controls the right arm, second the left arm, third the Y-axis
         var msg = $"M;{moveMode};" +
@@ -324,25 +324,25 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
                     LeftArm = int.Parse(motorPositions[1], CultureInfo.InvariantCulture);
                     YAxis = int.Parse(motorPositions[2], CultureInfo.InvariantCulture);
 
-					DataUpdateHandler?.Invoke();
-				}
-				catch (Exception)
-				{
-					ApiLog.Log.Fatal("Error parsing motor positions: {0}", data.Trim());
-					
-					ErrorHandler?.Invoke("The stretcher did not update its positions and must be re-initialized.");
-				}
-				
-				break;
-			case 'E':
-			{
-				ApiLog.Log.Fatal("The stretcher reported an error: {0}", data.Trim());
-				
-				ErrorHandler?.Invoke("The stretcher reported an error and must be re-initialized.");
-				break;
-			}
-		}
-	}
+                    DataUpdateHandler?.Invoke();
+                }
+                catch (Exception)
+                {
+                    ApiLog.Log.Fatal("Error parsing motor positions: {0}", data.Trim());
+
+                    ErrorHandler?.Invoke("The stretcher did not update its positions and must be re-initialized.");
+                }
+
+                break;
+            case 'E':
+            {
+                ApiLog.Log.Fatal("The stretcher reported an error: {0}", data.Trim());
+
+                ErrorHandler?.Invoke("The stretcher reported an error and must be re-initialized.");
+                break;
+            }
+        }
+    }
 
 	/// <summary>
 	///		Releases all resources used by the <see cref="Stretcher"/> instance.

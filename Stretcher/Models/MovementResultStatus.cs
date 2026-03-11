@@ -20,7 +20,7 @@ public enum MovementResultStatus
     ///     Indicates that the movement failed, because it was invalid.
     /// </summary>
     Failure,
-    
+
     /// <summary>
     ///     Indicates that the movement failed despite attempted correction.
     /// </summary>

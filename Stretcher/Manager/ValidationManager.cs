@@ -62,21 +62,24 @@ public static class ValidationManager
             errors.Add((MovementComponent.Time, ValidationError.MaxTimeExceeded));
 
         // Validate right arm movement constraints
-        if (GetTimeBase(Math.Abs(movement.RightX), movement.Time, movement.IsLinearMode, config) >= config.FirmwareOverflowValue)
+        if (GetTimeBase(Math.Abs(movement.RightX), movement.Time, movement.IsLinearMode, config) >=
+            config.FirmwareOverflowValue)
             errors.Add((MovementComponent.RightArm, ValidationError.MinSpeedExceeded));
 
         if (GetMinTime(Math.Abs(movement.RightX), config) > movement.Time)
             errors.Add((MovementComponent.RightArm, ValidationError.MaxSpeedExceeded));
 
         // Validate left arm movement constraints
-        if (GetTimeBase(Math.Abs(movement.LeftX), movement.Time, movement.IsLinearMode, config) >= config.FirmwareOverflowValue)
+        if (GetTimeBase(Math.Abs(movement.LeftX), movement.Time, movement.IsLinearMode, config) >=
+            config.FirmwareOverflowValue)
             errors.Add((MovementComponent.LeftArm, ValidationError.MinSpeedExceeded));
 
         if (GetMinTime(Math.Abs(movement.LeftX), config) > movement.Time)
             errors.Add((MovementComponent.LeftArm, ValidationError.MaxSpeedExceeded));
 
         // Validate Y-axis movement constraints
-        if (GetTimeBase(Math.Abs(movement.Y), movement.Time, movement.IsLinearMode, config) >= config.FirmwareOverflowValue)
+        if (GetTimeBase(Math.Abs(movement.Y), movement.Time, movement.IsLinearMode, config) >=
+            config.FirmwareOverflowValue)
             errors.Add((MovementComponent.YAxis, ValidationError.MinSpeedExceeded));
 
         if (GetMinTime(Math.Abs(movement.Y), config) > movement.Time)
@@ -136,10 +139,13 @@ public static class ValidationManager
     /// <param name="rightArm">The current position of the right arm.</param>
     /// <param name="leftArm">The current position of the left arm.</param>
     /// <param name="yAxis">The current position of the Y-axis.</param>
-    /// <param name="movement">The <see cref="Movement"/> struct containing the original movement parameters.</param>
-    /// <param name="result">The <see cref="MovementResult"/> containing validation errors to be corrected.</param>
+    /// <param name="movement">The <see cref="Movement" /> struct containing the original movement parameters.</param>
+    /// <param name="result">The <see cref="MovementResult" /> containing validation errors to be corrected.</param>
     /// <param name="config">The stretcher configuration containing limit values.</param>
-    /// <returns>A <see cref="MovementResult"/> with status indicating success after correction or failure if correction was impossible.</returns>
+    /// <returns>
+    ///     A <see cref="MovementResult" /> with status indicating success after correction or failure if correction was
+    ///     impossible.
+    /// </returns>
     public static MovementResult CorrectMovement(
         int rightArm,
         int leftArm,
@@ -154,30 +160,33 @@ public static class ValidationManager
         var errors = result.Errors
             .Select(e => e.Error)
             .ToList();
-        
+
         if (errors.Contains(ValidationError.MaxSpeedExceeded) &&
             errors.Contains(ValidationError.MinSpeedExceeded) &&
             !config.AllowAsymmetricCompletion)
         {
             result.Errors.Add((MovementComponent.BothArms, ValidationError.ForbiddenAsymmetricCompletion));
-            return result with {Status = MovementResultStatus.FailureDespiteCorrection};
+            return result with { Status = MovementResultStatus.FailureDespiteCorrection };
         }
-        
+
         if (errors.Contains(ValidationError.MaxSpeedExceeded))
         {
-            var max = new[] {scaledMovement.RightX, scaledMovement.LeftX, scaledMovement.Y}.Select(Math.Abs).Max();
+            var max = new[] { scaledMovement.RightX, scaledMovement.LeftX, scaledMovement.Y }.Select(Math.Abs).Max();
             scaledMovement.Time = GetMaxSpeedTime(max, config);
         }
-        
+
         if (errors.Contains(ValidationError.MinSpeedExceeded))
         {
-            var min = new[] {scaledMovement.RightX, scaledMovement.LeftX, scaledMovement.Y}.Select(Math.Abs).Min();
+            var min = new[] { scaledMovement.RightX, scaledMovement.LeftX, scaledMovement.Y }.Select(Math.Abs).Min();
             scaledMovement.Time = GetMinSpeedTime(min, movement.IsLinearMode, config);
         }
-        
-        return result with {Status = MovementResultStatus.SuccessAfterCorrection , CorrectedMovement = scaledMovement, Errors = []};
+
+        return result with
+        {
+            Status = MovementResultStatus.SuccessAfterCorrection, CorrectedMovement = scaledMovement, Errors = []
+        };
     }
-    
+
     /// <summary>
     ///     Calculates the maximum time allowed for a movement to achieve the minimum speed constraint.
     ///     This is derived from the stretcher firmware's minimum speed limitations.
@@ -188,14 +197,14 @@ public static class ValidationManager
     /// <returns>The maximum time in milliseconds that allows the movement to stay within minimum speed limits.</returns>
     private static int GetMinSpeedTime(int steps, bool isLinearMode, StretcherConfig config)
     {
-        var v = config.FirmwareOverflowValue - 1 - (isLinearMode ? 
-            config.FirmwareLinearModeSpeedOffset : config.FirmwareSinusoidalModeSpeedOffset);
-        
+        var v = config.FirmwareOverflowValue - 1 -
+                (isLinearMode ? config.FirmwareLinearModeSpeedOffset : config.FirmwareSinusoidalModeSpeedOffset);
+
         var time = v * (config.FirmwareTimeBase * steps) + config.FirmwareMinStepTime * steps;
 
         return (int)Math.Clamp(Math.Floor(time), 0, config.FirmwareOverflowValue - 1);
     }
-    
+
     /// <summary>
     ///     Calculates the minimum time required for a movement based on the maximum speed constraint.
     ///     This ensures the movement does not exceed the maximum allowable speed.
@@ -218,8 +227,8 @@ public static class ValidationManager
     /// <param name="rightArm">The current position of the right arm.</param>
     /// <param name="leftArm">The current position of the left arm.</param>
     /// <param name="yAxis">The current position of the Y-axis.</param>
-    /// <param name="movement">The <see cref="Movement"/> struct containing movement parameters.</param>
-    /// <param name="result">The <see cref="MovementResult"/> containing validation errors.</param>
+    /// <param name="movement">The <see cref="Movement" /> struct containing movement parameters.</param>
+    /// <param name="result">The <see cref="MovementResult" /> containing validation errors.</param>
     /// <param name="config">The stretcher configuration containing limit values.</param>
     /// <returns>A list of scale factors between 0 and 1 for correcting the movement.</returns>
     private static List<float> GetScaleFactors(
@@ -253,30 +262,31 @@ public static class ValidationManager
                     (MovementComponent.YAxis, ValidationError.MaxPositionExceeded) => config.YMax,
                     _ => 0
                 };
-            
+
                 if (movementValue == 0)
                     continue;
-                
+
                 scaleFactors.Add(Math.Clamp(1 - Math.Abs((position - limit) / (float)movementValue), 0, 1));
             }
-            
+
             if (error.Error is ValidationError.MinRangeExceeded)
             {
                 var actualGap = rightArm + movement.RightX + leftArm + movement.LeftX +
                                 config.GapBetweenArmsRange * config.StepsPerMicrometer;
-                var minGap = (config.LeftMembraneBracketSize + config.RightMembraneBracketSize) * config.StepsPerMicrometer +
+                var minGap = (config.LeftMembraneBracketSize + config.RightMembraneBracketSize) *
+                             config.StepsPerMicrometer +
                              config.GapThreshold;
                 var totalMovement = movement.RightX + movement.LeftX;
-                
+
                 if (totalMovement == 0)
                     continue;
-                
+
                 scaleFactors.Add(Math.Clamp(1 - Math.Abs((actualGap - minGap) / totalMovement), 0, 1));
             }
 
             if (error.Error is ValidationError.MaxTimeExceeded)
             {
-                if (movement.Time <=0)
+                if (movement.Time <= 0)
                     continue;
                 scaleFactors.Add(Math.Clamp((config.FirmwareOverflowValue - 1) / (float)movement.Time, 0, 1));
             }
@@ -290,9 +300,9 @@ public static class ValidationManager
     ///     This is used to adjust movements to comply with device constraints while
     ///     maintaining the movement's direction and profile.
     /// </summary>
-    /// <param name="movement">The original <see cref="Movement"/> struct to be scaled.</param>
+    /// <param name="movement">The original <see cref="Movement" /> struct to be scaled.</param>
     /// <param name="scaleFactor">The scale factor to apply (typically between 0 and 1).</param>
-    /// <returns>A new <see cref="Movement"/> with scaled parameters.</returns>
+    /// <returns>A new <see cref="Movement" /> with scaled parameters.</returns>
     private static Movement ScaleMovement(Movement movement, float scaleFactor)
     {
         return new Movement(

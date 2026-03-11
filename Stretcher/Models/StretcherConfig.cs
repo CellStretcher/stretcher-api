@@ -87,7 +87,7 @@ public class StretcherConfig
     ///     This value is based on manual measurement and the usage of <see cref="MicrometersPerStep" />.
     /// </remarks>
     public float GapBetweenArmsRange { get; set; } = 14907.3f;
-    
+
     /// <summary>
     ///     Threshold value for the gap between the arms in micrometers.
     /// </summary>
@@ -113,7 +113,7 @@ public class StretcherConfig
     ///     This value is based on manual measurement.
     /// </remarks>
     public float RightMembraneBracketSize { get; set; } = 14000f;
-    
+
     /// <summary>
     ///     Indicates whether asymmetric completion is allowed during the operation of the stretcher device.
     ///     This means that the movements of the left and right arms can complete at different times,
@@ -126,7 +126,7 @@ public class StretcherConfig
     ///     Default value is false, meaning symmetric completion is enforced.
     /// </remarks>
     public bool AllowAsymmetricCompletion { get; set; } = false;
-    
+
     /// <summary>
     ///     Indicates whether invalid movements should be automatically corrected by the system.
     /// </summary>
@@ -175,7 +175,7 @@ public class StretcherConfig
     public int FirmwareLinearModeSpeedOffset { get; set; } = 290;
 
     /// <summary>
-    ///     The sinusoidal motion mode maximum speed offset value from the firmware. 
+    ///     The sinusoidal motion mode maximum speed offset value from the firmware.
     /// </summary>
     /// <remarks>
     ///     This is the maximum base time value for sinusoidal motion profile calculations in the firmware.
