@@ -35,17 +35,17 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <summary>
 	///     The position of the left arm.
 	/// </summary>
-	public int LeftArm { get; private set; }
+	public int LeftArm { get; internal set; }
 
 	/// <summary>
 	///     The position of the right arm.
 	/// </summary>
-	public int RightArm { get; private set; }
+	public int RightArm { get; internal set; }
 
 	/// <summary>
 	///     The position of the Y-axis.
 	/// </summary>
-	public int YAxis { get; private set; }
+	public int YAxis { get; internal set; }
 
 	/// <summary>
 	///     A callback action that is invoked when errors occur.
