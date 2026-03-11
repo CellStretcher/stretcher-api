@@ -135,4 +135,52 @@ public class StretcherConfig
     ///     to ensure they comply with the defined limits. Default value is true.
     /// </remarks>
     public bool AutoCorrectInvalidMovements { get; set; } = true;
+
+    /// <summary>
+    ///     The critical value that causes an overflow in the firmware.
+    /// </summary>
+    /// <remarks>
+    ///     This is a firmware limitation (2^16) and is used to validate time parameters and time base calculations.
+    /// </remarks>
+    public int FirmwareOverflowValue { get; set; } = 65536;
+
+    /// <summary>
+    ///     The minimum time per movement step used in firmware timing calculations.
+    /// </summary>
+    /// <remarks>
+    ///     This constant is derived from the firmware implementation and is used to compute
+    ///     minimum movement times and speed-related timing constraints.
+    ///     Corresponds to the "Tst" value in the firmware.
+    /// </remarks>
+    public float FirmwareMinStepTime { get; set; } = 0.493f;
+
+    /// <summary>
+    ///     The time base constant from the firmware motion profile calculation.
+    /// </summary>
+    /// <remarks>
+    ///     This value is part of the firmware's time shift calculation formula.
+    ///     It represents the smallest time unit used.
+    ///     Derived from firmware implementation.
+    ///     Corresponds to the "Tbase" value in the firmware.
+    /// </remarks>
+    public float FirmwareTimeBase { get; set; } = 0.0016f;
+
+    /// <summary>
+    ///     The linear motion mode offset value from the firmware.
+    /// </summary>
+    /// <remarks>
+    ///     This is the base time value for linear motion profile calculations in the firmware.
+    ///     In the firmware this value forms together with the time shift the time base for the timer between steps.
+    /// </remarks>
+    public int FirmwareLinearModeSpeedOffset { get; set; } = 290;
+
+    /// <summary>
+    ///     The sinusoidal motion mode maximum speed offset value from the firmware. 
+    /// </summary>
+    /// <remarks>
+    ///     This is the maximum base time value for sinusoidal motion profile calculations in the firmware.
+    ///     In the firmware this value is the maximum of values that form together with the
+    ///     time shift the time base for the timer between steps.
+    /// </remarks>
+    public int FirmwareSinusoidalModeSpeedOffset { get; set; } = 400;
 }

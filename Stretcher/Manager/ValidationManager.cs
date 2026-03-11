@@ -13,20 +13,19 @@ public static class ValidationManager
     ///     Validates a movement command against position limits, time constraints, and speed limitations.
     ///     Performs all validations and collects all validation errors found.
     /// </summary>
-    /// <param name="config">The stretcher configuration containing limit values.</param>
     /// <param name="rightArm">The current position of the right arm.</param>
     /// <param name="leftArm">The current position of the left arm.</param>
     /// <param name="yAxis">The current position of the Y-axis.</param>
     /// <param name="movement">The <see cref="Movement" /> struct containing all movement parameters.</param>
+    /// <param name="config">The stretcher configuration containing limit values.</param>
     /// <returns>A ValidationResult indicating success or containing a list of all errors encountered.</returns>
     public static MovementResult ValidateMove(
-        StretcherConfig config,
         int rightArm,
         int leftArm,
         int yAxis,
-        Movement movement)
+        Movement movement,
+        StretcherConfig config)
     {
-        const int overflowValue = 65536;
         var errors = new List<(MovementComponent Component, ValidationError Error)>();
 
         // Validate right arm position limits
@@ -59,28 +58,28 @@ public static class ValidationManager
             errors.Add((MovementComponent.BothArms, ValidationError.MinRangeExceeded));
 
         // Validate overall time parameter
-        if (movement.Time >= overflowValue)
+        if (movement.Time >= config.FirmwareOverflowValue)
             errors.Add((MovementComponent.Time, ValidationError.MaxTimeExceeded));
 
         // Validate right arm movement constraints
-        if (GetTimeBase(Math.Abs(movement.RightX), movement.Time, movement.IsLinearMode) >= overflowValue)
+        if (GetTimeBase(Math.Abs(movement.RightX), movement.Time, movement.IsLinearMode, config) >= config.FirmwareOverflowValue)
             errors.Add((MovementComponent.RightArm, ValidationError.MinSpeedExceeded));
 
-        if (GetMinTime(Math.Abs(movement.RightX)) > movement.Time)
+        if (GetMinTime(Math.Abs(movement.RightX), config) > movement.Time)
             errors.Add((MovementComponent.RightArm, ValidationError.MaxSpeedExceeded));
 
         // Validate left arm movement constraints
-        if (GetTimeBase(Math.Abs(movement.LeftX), movement.Time, movement.IsLinearMode) >= overflowValue)
+        if (GetTimeBase(Math.Abs(movement.LeftX), movement.Time, movement.IsLinearMode, config) >= config.FirmwareOverflowValue)
             errors.Add((MovementComponent.LeftArm, ValidationError.MinSpeedExceeded));
 
-        if (GetMinTime(Math.Abs(movement.LeftX)) > movement.Time)
+        if (GetMinTime(Math.Abs(movement.LeftX), config) > movement.Time)
             errors.Add((MovementComponent.LeftArm, ValidationError.MaxSpeedExceeded));
 
         // Validate Y-axis movement constraints
-        if (GetTimeBase(Math.Abs(movement.Y), movement.Time, movement.IsLinearMode) >= overflowValue)
+        if (GetTimeBase(Math.Abs(movement.Y), movement.Time, movement.IsLinearMode, config) >= config.FirmwareOverflowValue)
             errors.Add((MovementComponent.YAxis, ValidationError.MinSpeedExceeded));
 
-        if (GetMinTime(Math.Abs(movement.Y)) > movement.Time)
+        if (GetMinTime(Math.Abs(movement.Y), config) > movement.Time)
             errors.Add((MovementComponent.YAxis, ValidationError.MaxSpeedExceeded));
 
         // Return success if no errors, otherwise return failure with all errors
@@ -95,11 +94,12 @@ public static class ValidationManager
     ///     This is derived from stretcher firmware constants.
     /// </summary>
     /// <param name="steps">The number of steps to move.</param>
+    /// <param name="config">The stretcher configuration containing firmware constants.</param>
     /// <returns>The minimum time in milliseconds required for the movement.</returns>
-    private static float GetMinTime(int steps)
+    private static float GetMinTime(int steps, StretcherConfig config)
     {
-        // Constants from stretcher firmware
-        return 0.493f * steps + 0.2f;
+        // Derived from stretcher firmware
+        return config.FirmwareMinStepTime * steps + 0.2f;
     }
 
     /// <summary>
@@ -109,19 +109,17 @@ public static class ValidationManager
     /// <param name="steps">The number of steps to move.</param>
     /// <param name="time">The desired movement duration in milliseconds.</param>
     /// <param name="isLinearMode">Indicates whether to use linear (true) or sinusoidal (false) motion profile.</param>
+    /// <param name="config">The stretcher configuration containing firmware constants.</param>
     /// <returns>The calculated time base value used by the firmware.</returns>
-    private static float GetTimeBase(int steps, int time, bool isLinearMode)
+    private static float GetTimeBase(int steps, int time, bool isLinearMode, StretcherConfig config)
     {
-        // Values from stretcher firmware
-        const float tst = 0.493f;
-        const float tBase = 0.0016f;
-
         // Mimics the time shift calculation from the stretcher firmware
-        var diff = time - tst * steps;
-        var timeShift = diff < 0.2 ? 0 : diff / (tBase * steps);
+        var diff = time - config.FirmwareMinStepTime * steps;
+        var timeShift = diff < 0.2 ? 0 : diff / (config.FirmwareTimeBase * steps);
 
-        // constant values from stretcher firmware
-        var timeBase = isLinearMode ? 290 + timeShift : 400 + timeShift;
+        // Mode-specific offset values from stretcher firmware
+        var modeOffset = isLinearMode ? config.FirmwareLinearModeSpeedOffset : config.FirmwareSinusoidalModeSpeedOffset;
+        var timeBase = modeOffset + timeShift;
 
         return timeBase;
     }
@@ -135,22 +133,22 @@ public static class ValidationManager
     ///     If the movement contains conflicting errors (MaxSpeedExceeded and MinSpeedExceeded)
     ///     and asymmetric completion is not allowed, the correction will fail.
     /// </remarks>
-    /// <param name="config">The stretcher configuration containing limit values.</param>
     /// <param name="rightArm">The current position of the right arm.</param>
     /// <param name="leftArm">The current position of the left arm.</param>
     /// <param name="yAxis">The current position of the Y-axis.</param>
     /// <param name="movement">The <see cref="Movement"/> struct containing the original movement parameters.</param>
     /// <param name="result">The <see cref="MovementResult"/> containing validation errors to be corrected.</param>
+    /// <param name="config">The stretcher configuration containing limit values.</param>
     /// <returns>A <see cref="MovementResult"/> with status indicating success after correction or failure if correction was impossible.</returns>
     public static MovementResult CorrectMovement(
-        StretcherConfig config,
         int rightArm,
         int leftArm,
         int yAxis,
         Movement movement,
-        MovementResult result)
+        MovementResult result,
+        StretcherConfig config)
     {
-        var scaleFactors = GetScaleFactors(config, rightArm, leftArm, yAxis, movement, result);
+        var scaleFactors = GetScaleFactors(rightArm, leftArm, yAxis, movement, result, config);
         var scaledMovement = ScaleMovement(movement, scaleFactors.Min());
 
         var errors = result.Errors
@@ -168,13 +166,13 @@ public static class ValidationManager
         if (errors.Contains(ValidationError.MaxSpeedExceeded))
         {
             var max = new[] {scaledMovement.RightX, scaledMovement.LeftX, scaledMovement.Y}.Select(Math.Abs).Max();
-            scaledMovement.Time = GetMaxSpeedTime(max);
+            scaledMovement.Time = GetMaxSpeedTime(max, config);
         }
         
         if (errors.Contains(ValidationError.MinSpeedExceeded))
         {
             var min = new[] {scaledMovement.RightX, scaledMovement.LeftX, scaledMovement.Y}.Select(Math.Abs).Min();
-            scaledMovement.Time = GetMinSpeedTime(min, movement.IsLinearMode);
+            scaledMovement.Time = GetMinSpeedTime(min, movement.IsLinearMode, config);
         }
         
         return result with {Status = MovementResultStatus.SuccessAfterCorrection , CorrectedMovement = scaledMovement, Errors = []};
@@ -186,18 +184,16 @@ public static class ValidationManager
     /// </summary>
     /// <param name="steps">The number of steps to move.</param>
     /// <param name="isLinearMode">Indicates whether to use linear (true) or sinusoidal (false) motion profile.</param>
+    /// <param name="config">The stretcher configuration containing firmware constants.</param>
     /// <returns>The maximum time in milliseconds that allows the movement to stay within minimum speed limits.</returns>
-    private static int GetMinSpeedTime(int steps, bool isLinearMode)
+    private static int GetMinSpeedTime(int steps, bool isLinearMode, StretcherConfig config)
     {
-        // Values from stretcher firmware
-        const float tst = 0.493f;
-        const float tbase = 0.0016f;
+        var v = config.FirmwareOverflowValue - 1 - (isLinearMode ? 
+            config.FirmwareLinearModeSpeedOffset : config.FirmwareSinusoidalModeSpeedOffset);
         
-        var v = 65536 - 1 - (isLinearMode ? 290 : 400);
-        
-        var time = v * (tbase * steps) + tst * steps;
-        
-        return (int)Math.Clamp(Math.Floor(time), 0, 65536 - 1);
+        var time = v * (config.FirmwareTimeBase * steps) + config.FirmwareMinStepTime * steps;
+
+        return (int)Math.Clamp(Math.Floor(time), 0, config.FirmwareOverflowValue - 1);
     }
     
     /// <summary>
@@ -205,10 +201,11 @@ public static class ValidationManager
     ///     This ensures the movement does not exceed the maximum allowable speed.
     /// </summary>
     /// <param name="steps">The number of steps to move.</param>
+    /// <param name="config">The stretcher configuration containing firmware constants.</param>
     /// <returns>The minimum time in milliseconds required to keep the movement within maximum speed limits.</returns>
-    private static int GetMaxSpeedTime(int steps)
+    private static int GetMaxSpeedTime(int steps, StretcherConfig config)
     {
-        return (int)Math.Ceiling(0.493f * steps);
+        return (int)Math.Ceiling(config.FirmwareMinStepTime * steps);
     }
 
     /// <summary>
@@ -218,20 +215,20 @@ public static class ValidationManager
     ///     The method analyzes position limit violations, range violations, and time violations
     ///     to compute appropriate scaling factors. The most restricting factor should be used for the final correction.
     /// </remarks>
-    /// <param name="config">The stretcher configuration containing limit values.</param>
     /// <param name="rightArm">The current position of the right arm.</param>
     /// <param name="leftArm">The current position of the left arm.</param>
     /// <param name="yAxis">The current position of the Y-axis.</param>
     /// <param name="movement">The <see cref="Movement"/> struct containing movement parameters.</param>
     /// <param name="result">The <see cref="MovementResult"/> containing validation errors.</param>
+    /// <param name="config">The stretcher configuration containing limit values.</param>
     /// <returns>A list of scale factors between 0 and 1 for correcting the movement.</returns>
     private static List<float> GetScaleFactors(
-        StretcherConfig config,
         int rightArm,
         int leftArm,
         int yAxis,
         Movement movement,
-        MovementResult result)
+        MovementResult result,
+        StretcherConfig config)
     {
         List<float> scaleFactors = [1f];
         foreach (var error in result.Errors)
@@ -281,7 +278,7 @@ public static class ValidationManager
             {
                 if (movement.Time <=0)
                     continue;
-                scaleFactors.Add(Math.Clamp((65536 - 1) / (float)movement.Time, 0, 1));
+                scaleFactors.Add(Math.Clamp((config.FirmwareOverflowValue - 1) / (float)movement.Time, 0, 1));
             }
         }
 

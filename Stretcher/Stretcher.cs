@@ -100,14 +100,14 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
 	public MovementResult SendMove(Movement movement)
     {
-        var res = ValidationManager.ValidateMove(StretcherConfig, RightArm, LeftArm, YAxis, movement);
+        var res = ValidationManager.ValidateMove(RightArm, LeftArm, YAxis, movement, StretcherConfig);
 
         if (res.Status is MovementResultStatus.Failure)
         {
 	        if (!StretcherConfig.AutoCorrectInvalidMovements)
 		        return res;
 
-	        res = ValidationManager.CorrectMovement(StretcherConfig, RightArm, LeftArm, YAxis, movement, res);
+	        res = ValidationManager.CorrectMovement(RightArm, LeftArm, YAxis, movement, res, StretcherConfig);
 	        if (res.Status is MovementResultStatus.FailureDespiteCorrection)
 		        return res;
 	        
