@@ -107,6 +107,13 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	        if (!StretcherConfig.AutoCorrectInvalidMovements)
 		        return res;
 
+	        res = ValidationManager.CorrectMovement(StretcherConfig, RightArm, LeftArm, YAxis, movement, res);
+	        if (res.Status is MovementResultStatus.FailureDespiteCorrection)
+		        return res;
+	        
+	        movement = res.CorrectedMovement;
+        }
+        
         var moveMode = movement.IsLinearMode ? "L" : "S";
         // The first value of the command controls the right arm, second the left arm, third the Y-axis
         var msg = $"M;{moveMode};" +

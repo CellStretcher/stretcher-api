@@ -113,4 +113,26 @@ public class StretcherConfig
     ///     This value is based on manual measurement.
     /// </remarks>
     public float RightMembraneBracketSize { get; set; } = 14000f;
+    
+    /// <summary>
+    ///     Indicates whether asymmetric completion is allowed during the operation of the stretcher device.
+    ///     This means that the movements of the left and right arms can complete at different times,
+    ///     rather than requiring both arms to complete their movements simultaneously. If using balanced movements,
+    ///     asymmetric completion can result in losing the focus position during movement, however, the focus position
+    ///     is regained after both arms movements are completed.
+    /// </summary>
+    /// <remarks>
+    ///     When set to true, the stretcher device permits asymmetric completion of movements.
+    ///     Default value is false, meaning symmetric completion is enforced.
+    /// </remarks>
+    public bool AllowAsymmetricCompletion { get; set; } = false;
+    
+    /// <summary>
+    ///     Indicates whether invalid movements should be automatically corrected by the system.
+    /// </summary>
+    /// <remarks>
+    ///     When set to true, the system will attempt to adjust invalid movements that are outside the valid range
+    ///     to ensure they comply with the defined limits. Default value is true.
+    /// </remarks>
+    public bool AutoCorrectInvalidMovements { get; set; } = true;
 }

@@ -16,11 +16,6 @@ public enum ValidationError
 	MaxPositionExceeded,
 
 	/// <summary>
-	///     The minimum time requirement was not met. The time must be greater than 0.
-	/// </summary>
-	MinTimeExceeded,
-
-	/// <summary>
 	///     The maximum time limit was exceeded. The limit is 65535 due a potential overflow in the firmware.
 	/// </summary>
 	MaxTimeExceeded,
@@ -42,5 +37,10 @@ public enum ValidationError
 	/// <summary>
 	///     The minimum distance limit between both arms was exceeded. This occurs when they move to close together.
 	/// </summary>
-	MinRangeExceeded
+	MinRangeExceeded,
+	
+	/// <summary>
+	///     Indicates that asymmetric completion of movements is not allowed.
+	/// </summary>
+	ForbiddenAsymmetricCompletion
 }
