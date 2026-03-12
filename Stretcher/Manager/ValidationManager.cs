@@ -116,6 +116,9 @@ public static class ValidationManager
     /// <returns>The calculated time base value used by the firmware.</returns>
     private static float GetTimeBase(int steps, int time, bool isLinearMode, StretcherConfig config)
     {
+        if (steps == 0 || config.FirmwareTimeBase == 0)
+            return 0;
+        
         // Mimics the time shift calculation from the stretcher firmware
         var diff = time - config.FirmwareMinStepTime * steps;
         var timeShift = diff < 0.2 ? 0 : diff / (config.FirmwareTimeBase * steps);
