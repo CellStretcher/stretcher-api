@@ -29,7 +29,7 @@ public class ValidationTests
         int yAxis,
         Movement movement,
         StretcherConfig config,
-        List<(MovementComponent Component, ValidationError Error)> expectedErrors,
+        List<(MovementComponent, ValidationError)> expectedErrors,
         MovementResult finalResult)
     {
         var res = ValidationManager.ValidateMove(rightArm, leftArm, yAxis, movement, config);

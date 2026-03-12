@@ -125,7 +125,7 @@ public record StretcherConfig
     ///     When set to true, the stretcher device permits asymmetric completion of movements.
     ///     Default value is false, meaning symmetric completion is enforced.
     /// </remarks>
-    public bool AllowAsymmetricCompletion { get; set; } = false;
+    public bool AllowAsymmetricCompletion { get; set; }
 
     /// <summary>
     ///     Indicates whether invalid movements should be automatically corrected by the system.
