@@ -123,29 +123,36 @@ public static class ValidationManager
             .Select(e => e.Error)
             .ToList();
 
-        if (errors.Contains(ValidationError.MaxSpeedExceeded) &&
-            errors.Contains(ValidationError.MinSpeedExceeded) &&
-            !config.AllowAsymmetricCompletion)
-        {
-            result.Errors.Add((MovementComponent.BothArms, ValidationError.ForbiddenAsymmetricCompletion));
-            return result with { Status = MovementResultStatus.FailureDespiteCorrection };
-        }
-
         if (errors.Contains(ValidationError.MaxSpeedExceeded))
         {
-            var max = new[] { scaledMovement.RightX, scaledMovement.LeftX, scaledMovement.Y }.Select(Math.Abs).Max();
+            var max = new[] { scaledMovement.RightX, scaledMovement.LeftX, scaledMovement.Y }
+                .Select(Math.Abs)
+                .Where(m => m != 0)
+                .Max();
             scaledMovement.Time = GetMaxSpeedTime(max, config);
         }
-
-        if (errors.Contains(ValidationError.MinSpeedExceeded))
+        
+        var newErrors = ValidateMove(rightArm, leftArm, yAxis, scaledMovement, config)
+            .Errors
+            .Select(e => e.Error)
+            .ToList();
+        
+        if (errors.Contains(ValidationError.MinSpeedExceeded) || newErrors.Contains(ValidationError.MinSpeedExceeded))
         {
+            if (errors.Contains(ValidationError.MaxSpeedExceeded) && !config.AllowAsymmetricCompletion)
+            {
+                result.Errors.Add((MovementComponent.BothArms, ValidationError.ForbiddenAsymmetricCompletion));
+                return result with { Status = MovementResultStatus.FailureDespiteCorrection };
+            }
+            
             var min = new[] { scaledMovement.RightX, scaledMovement.LeftX, scaledMovement.Y }.Select(Math.Abs).Min();
             scaledMovement.Time = GetMinSpeedTime(min, movement.IsLinearMode, config);
         }
 
         return result with
         {
-            Status = MovementResultStatus.SuccessAfterCorrection, CorrectedMovement = scaledMovement, Errors = []
+            Status = MovementResultStatus.SuccessAfterCorrection,
+            CorrectedMovement = scaledMovement,
         };
     }
 
