@@ -139,14 +139,22 @@ public static class ValidationManager
         
         if (errors.Contains(ValidationError.MinSpeedExceeded) || newErrors.Contains(ValidationError.MinSpeedExceeded))
         {
-            if (errors.Contains(ValidationError.MaxSpeedExceeded) && !config.AllowAsymmetricCompletion)
+            var min = new[] { scaledMovement.RightX, scaledMovement.LeftX, scaledMovement.Y }
+                .Select(Math.Abs)
+                .Min();
+            scaledMovement.Time = GetMinSpeedTime(min, movement.IsLinearMode, config);
+            
+            newErrors = ValidateMove(rightArm, leftArm, yAxis, scaledMovement, config)
+                .Errors
+                .Select(e => e.Error)
+                .ToList();
+            
+            if (errors.Contains(ValidationError.MaxSpeedExceeded) || newErrors.Contains(ValidationError.MaxSpeedExceeded) && 
+                !config.AllowAsymmetricCompletion)
             {
                 result.Errors.Add((MovementComponent.BothArms, ValidationError.ForbiddenAsymmetricCompletion));
                 return result with { Status = MovementResultStatus.FailureDespiteCorrection };
             }
-            
-            var min = new[] { scaledMovement.RightX, scaledMovement.LeftX, scaledMovement.Y }.Select(Math.Abs).Min();
-            scaledMovement.Time = GetMinSpeedTime(min, movement.IsLinearMode, config);
         }
 
         return result with
