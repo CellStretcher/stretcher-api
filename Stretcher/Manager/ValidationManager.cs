@@ -66,7 +66,7 @@ public static class ValidationManager
             config.FirmwareOverflowValue)
             errors.Add((MovementComponent.RightArm, ValidationError.MinSpeedExceeded));
 
-        if (GetMinTime(Math.Abs(movement.RightX), config) > movement.Time)
+        if (GetMaxSpeedTime(Math.Abs(movement.RightX), config) > movement.Time)
             errors.Add((MovementComponent.RightArm, ValidationError.MaxSpeedExceeded));
 
         // Validate left arm movement constraints
@@ -74,7 +74,7 @@ public static class ValidationManager
             config.FirmwareOverflowValue)
             errors.Add((MovementComponent.LeftArm, ValidationError.MinSpeedExceeded));
 
-        if (GetMinTime(Math.Abs(movement.LeftX), config) > movement.Time)
+        if (GetMaxSpeedTime(Math.Abs(movement.LeftX), config) > movement.Time)
             errors.Add((MovementComponent.LeftArm, ValidationError.MaxSpeedExceeded));
 
         // Validate Y-axis movement constraints
@@ -82,7 +82,7 @@ public static class ValidationManager
             config.FirmwareOverflowValue)
             errors.Add((MovementComponent.YAxis, ValidationError.MinSpeedExceeded));
 
-        if (GetMinTime(Math.Abs(movement.Y), config) > movement.Time)
+        if (GetMaxSpeedTime(Math.Abs(movement.Y), config) > movement.Time)
             errors.Add((MovementComponent.YAxis, ValidationError.MaxSpeedExceeded));
 
         // Return success if no errors, otherwise return failure with all errors
@@ -90,19 +90,6 @@ public static class ValidationManager
             return MovementResult.Success();
 
         return MovementResult.Failure(errors);
-    }
-
-    /// <summary>
-    ///     Calculates the minimum time required for a movement based on distance.
-    ///     This is derived from stretcher firmware constants.
-    /// </summary>
-    /// <param name="steps">The number of steps to move.</param>
-    /// <param name="config">The stretcher configuration containing firmware constants.</param>
-    /// <returns>The minimum time in milliseconds required for the movement.</returns>
-    private static float GetMinTime(int steps, StretcherConfig config)
-    {
-        // Derived from stretcher firmware
-        return config.FirmwareMinStepTime * steps + 0.2f;
     }
 
     /// <summary>
@@ -217,7 +204,8 @@ public static class ValidationManager
     /// <returns>The minimum time in milliseconds required to keep the movement within maximum speed limits.</returns>
     private static int GetMaxSpeedTime(int steps, StretcherConfig config)
     {
-        return (int)Math.Ceiling(config.FirmwareMinStepTime * steps);
+        // Derived from stretcher firmware
+        return (int)Math.Floor(config.FirmwareMinStepTime * steps + 0.2f - 1e-5f);
     }
 
     /// <summary>
