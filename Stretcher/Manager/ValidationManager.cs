@@ -62,23 +62,21 @@ public static class ValidationManager
             errors.Add((MovementComponent.Time, ValidationError.MaxTimeExceeded));
 
         // Validate right arm movement constraints
-        var clampedTime = Math.Clamp(movement.Time, 0, config.FirmwareOverflowValue - 1);
-        
-        if (GetMinSpeedTime(Math.Abs(movement.RightX), movement.IsLinearMode, config) < clampedTime)
+        if (GetMinSpeedTime(Math.Abs(movement.RightX), movement.IsLinearMode, config, false) < movement.Time)
             errors.Add((MovementComponent.RightArm, ValidationError.MinSpeedExceeded));
 
         if (GetMaxSpeedTime(Math.Abs(movement.RightX), config) > movement.Time)
             errors.Add((MovementComponent.RightArm, ValidationError.MaxSpeedExceeded));
 
         // Validate left arm movement constraints
-        if (GetMinSpeedTime(Math.Abs(movement.LeftX), movement.IsLinearMode, config) < clampedTime)
+        if (GetMinSpeedTime(Math.Abs(movement.LeftX), movement.IsLinearMode, config, false) < movement.Time)
             errors.Add((MovementComponent.LeftArm, ValidationError.MinSpeedExceeded));
 
         if (GetMaxSpeedTime(Math.Abs(movement.LeftX), config) > movement.Time)
             errors.Add((MovementComponent.LeftArm, ValidationError.MaxSpeedExceeded));
 
         // Validate Y-axis movement constraints
-        if (GetMinSpeedTime(Math.Abs(movement.Y), movement.IsLinearMode, config) < clampedTime)
+        if (GetMinSpeedTime(Math.Abs(movement.Y), movement.IsLinearMode, config, false) < movement.Time)
             errors.Add((MovementComponent.YAxis, ValidationError.MinSpeedExceeded));
 
         if (GetMaxSpeedTime(Math.Abs(movement.Y), config) > movement.Time)
@@ -158,18 +156,29 @@ public static class ValidationManager
     /// <param name="steps">The number of steps to move.</param>
     /// <param name="isLinearMode">Indicates whether to use linear (true) or sinusoidal (false) motion profile.</param>
     /// <param name="config">The stretcher configuration containing firmware constants.</param>
+    /// <param name="clamp">
+    ///     If <c>true</c>, the calculated time will be clamped to the range between 0 and
+    ///     the maximum allowable firmware overflow value minus 1. If <c>false</c>, the
+    ///     calculated time will not be clamped (default: <c>true</c>).
+    /// </param>
     /// <returns>The maximum time in milliseconds that allows the movement to stay within minimum speed limits.</returns>
-    private static int GetMinSpeedTime(int steps, bool isLinearMode, StretcherConfig config)
+    private static int GetMinSpeedTime(int steps, bool isLinearMode, StretcherConfig config, bool clamp = true)
     {
+        int time;
+        //Todo: What happens for steps = 1?
         if (steps == 0)
-            return config.FirmwareOverflowValue - 1;
-        
-        var v = config.FirmwareOverflowValue - 1 -
-                (isLinearMode ? config.FirmwareLinearModeSpeedOffset : config.FirmwareSinusoidalModeSpeedOffset);
+        {
+            time = int.MaxValue;
+        }
+        else
+        {
+            var v = config.FirmwareOverflowValue - 1 -
+                    (isLinearMode ? config.FirmwareLinearModeSpeedOffset : config.FirmwareSinusoidalModeSpeedOffset);
 
-        var time = v * (config.FirmwareTimeBase * steps) + config.FirmwareMinStepTime * steps;
+            time = (int)Math.Floor(v * (config.FirmwareTimeBase * steps) + config.FirmwareMinStepTime * steps);
+        }
 
-        return (int)Math.Clamp(Math.Floor(time), 0, config.FirmwareOverflowValue - 1);
+        return clamp ? Math.Clamp(time, 0, config.FirmwareOverflowValue - 1) : time;
     }
 
     /// <summary>
@@ -178,12 +187,17 @@ public static class ValidationManager
     /// </summary>
     /// <param name="steps">The number of steps to move.</param>
     /// <param name="config">The stretcher configuration containing firmware constants.</param>
+    /// <param name="clamp">
+    ///     If <c>true</c>, the calculated time will be clamped to the range between 0 and
+    ///     the maximum allowable firmware overflow value minus 1. If <c>false</c>, the
+    ///     calculated time will not be clamped (default: <c>true</c>).
+    /// </param>
     /// <returns>The minimum time in milliseconds required to keep the movement within maximum speed limits.</returns>
-    private static int GetMaxSpeedTime(int steps, StretcherConfig config)
+    private static int GetMaxSpeedTime(int steps, StretcherConfig config, bool clamp = true)
     {
         // Derived from stretcher firmware
         var maxSpeedTime = (int)Math.Floor(config.FirmwareMinStepTime * steps + 0.2f - 1e-5f);
-        return Math.Clamp(maxSpeedTime, 0, config.FirmwareOverflowValue - 1);
+        return clamp ? Math.Clamp(maxSpeedTime, 0, config.FirmwareOverflowValue - 1) : maxSpeedTime;
     }
 
     /// <summary>
