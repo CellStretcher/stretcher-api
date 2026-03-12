@@ -62,24 +62,23 @@ public static class ValidationManager
             errors.Add((MovementComponent.Time, ValidationError.MaxTimeExceeded));
 
         // Validate right arm movement constraints
-        if (GetTimeBase(Math.Abs(movement.RightX), movement.Time, movement.IsLinearMode, config) >=
-            config.FirmwareOverflowValue)
+        var clampedTime = Math.Clamp(movement.Time, 0, config.FirmwareOverflowValue - 1);
+        
+        if (GetMinSpeedTime(Math.Abs(movement.RightX), movement.IsLinearMode, config) < clampedTime)
             errors.Add((MovementComponent.RightArm, ValidationError.MinSpeedExceeded));
 
         if (GetMaxSpeedTime(Math.Abs(movement.RightX), config) > movement.Time)
             errors.Add((MovementComponent.RightArm, ValidationError.MaxSpeedExceeded));
 
         // Validate left arm movement constraints
-        if (GetTimeBase(Math.Abs(movement.LeftX), movement.Time, movement.IsLinearMode, config) >=
-            config.FirmwareOverflowValue)
+        if (GetMinSpeedTime(Math.Abs(movement.LeftX), movement.IsLinearMode, config) < clampedTime)
             errors.Add((MovementComponent.LeftArm, ValidationError.MinSpeedExceeded));
 
         if (GetMaxSpeedTime(Math.Abs(movement.LeftX), config) > movement.Time)
             errors.Add((MovementComponent.LeftArm, ValidationError.MaxSpeedExceeded));
 
         // Validate Y-axis movement constraints
-        if (GetTimeBase(Math.Abs(movement.Y), movement.Time, movement.IsLinearMode, config) >=
-            config.FirmwareOverflowValue)
+        if (GetMinSpeedTime(Math.Abs(movement.Y), movement.IsLinearMode, config) < clampedTime)
             errors.Add((MovementComponent.YAxis, ValidationError.MinSpeedExceeded));
 
         if (GetMaxSpeedTime(Math.Abs(movement.Y), config) > movement.Time)
@@ -90,31 +89,6 @@ public static class ValidationManager
             return MovementResult.Success();
 
         return MovementResult.Failure(errors);
-    }
-
-    /// <summary>
-    ///     Calculates the time base value for a movement, which determines the actual speed.
-    ///     This mimics the time shift calculation from the stretcher firmware.
-    /// </summary>
-    /// <param name="steps">The number of steps to move.</param>
-    /// <param name="time">The desired movement duration in milliseconds.</param>
-    /// <param name="isLinearMode">Indicates whether to use linear (true) or sinusoidal (false) motion profile.</param>
-    /// <param name="config">The stretcher configuration containing firmware constants.</param>
-    /// <returns>The calculated time base value used by the firmware.</returns>
-    private static float GetTimeBase(int steps, int time, bool isLinearMode, StretcherConfig config)
-    {
-        if (steps == 0 || config.FirmwareTimeBase == 0)
-            return 0;
-        
-        // Mimics the time shift calculation from the stretcher firmware
-        var diff = time - config.FirmwareMinStepTime * steps;
-        var timeShift = diff < 0.2 ? 0 : diff / (config.FirmwareTimeBase * steps);
-
-        // Mode-specific offset values from stretcher firmware
-        var modeOffset = isLinearMode ? config.FirmwareLinearModeSpeedOffset : config.FirmwareSinusoidalModeSpeedOffset;
-        var timeBase = modeOffset + timeShift;
-
-        return timeBase;
     }
 
     /// <summary>
@@ -187,6 +161,9 @@ public static class ValidationManager
     /// <returns>The maximum time in milliseconds that allows the movement to stay within minimum speed limits.</returns>
     private static int GetMinSpeedTime(int steps, bool isLinearMode, StretcherConfig config)
     {
+        if (steps == 0)
+            return config.FirmwareOverflowValue - 1;
+        
         var v = config.FirmwareOverflowValue - 1 -
                 (isLinearMode ? config.FirmwareLinearModeSpeedOffset : config.FirmwareSinusoidalModeSpeedOffset);
 
@@ -205,7 +182,8 @@ public static class ValidationManager
     private static int GetMaxSpeedTime(int steps, StretcherConfig config)
     {
         // Derived from stretcher firmware
-        return (int)Math.Floor(config.FirmwareMinStepTime * steps + 0.2f - 1e-5f);
+        var maxSpeedTime = (int)Math.Floor(config.FirmwareMinStepTime * steps + 0.2f - 1e-5f);
+        return Math.Clamp(maxSpeedTime, 0, config.FirmwareOverflowValue - 1);
     }
 
     /// <summary>
