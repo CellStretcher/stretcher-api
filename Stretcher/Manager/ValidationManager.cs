@@ -52,8 +52,8 @@ public static class ValidationManager
         // Validate gap between arms to prevent collision
         var actualGap = rightArm + movement.RightX + leftArm + movement.LeftX +
                         config.GapBetweenArmsRange * config.StepsPerMicrometer;
-        var minGap = (config.LeftMembraneBracketSize + config.RightMembraneBracketSize) * config.StepsPerMicrometer +
-                     config.GapThreshold;
+        var minGap = (config.LeftMembraneBracketSize + config.RightMembraneBracketSize + config.GapThreshold) *
+                     config.StepsPerMicrometer;
         if (actualGap < minGap)
             errors.Add((MovementComponent.BothArms, ValidationError.MinRangeExceeded));
 
@@ -127,7 +127,6 @@ public static class ValidationManager
         {
             var max = new[] { scaledMovement.RightX, scaledMovement.LeftX, scaledMovement.Y }
                 .Select(Math.Abs)
-                .Where(m => m != 0)
                 .Max();
             scaledMovement.Time = GetMaxSpeedTime(max, config);
         }
@@ -139,9 +138,12 @@ public static class ValidationManager
         
         if (errors.Contains(ValidationError.MinSpeedExceeded) || newErrors.Contains(ValidationError.MinSpeedExceeded))
         {
-            var min = new[] { scaledMovement.RightX, scaledMovement.LeftX, scaledMovement.Y }
+            var minList = new[] { scaledMovement.RightX, scaledMovement.LeftX, scaledMovement.Y }
                 .Select(Math.Abs)
-                .Min();
+                .Where(m => m != 0)
+                .ToList();
+            var min = minList.Count > 0 ? minList.Min() : 0;
+            
             scaledMovement.Time = GetMinSpeedTime(min, movement.IsLinearMode, config);
             
             newErrors = ValidateMove(rightArm, leftArm, yAxis, scaledMovement, config)
@@ -149,7 +151,7 @@ public static class ValidationManager
                 .Select(e => e.Error)
                 .ToList();
             
-            if (errors.Contains(ValidationError.MaxSpeedExceeded) || newErrors.Contains(ValidationError.MaxSpeedExceeded) && 
+            if ((errors.Contains(ValidationError.MaxSpeedExceeded) || newErrors.Contains(ValidationError.MaxSpeedExceeded)) && 
                 !config.AllowAsymmetricCompletion)
             {
                 result.Errors.Add((MovementComponent.BothArms, ValidationError.ForbiddenAsymmetricCompletion));
