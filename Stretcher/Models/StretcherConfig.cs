@@ -6,7 +6,7 @@ namespace Stretcher.Models;
 ///     Configuration for the stretcher device. Defines positional limits for
 ///     the left and right arms along the X axis and limits for the Y axis.
 /// </summary>
-public class StretcherConfig
+public record StretcherConfig
 {
     public StretcherConfig()
     {

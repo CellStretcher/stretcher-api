@@ -20,6 +20,7 @@ public class ValidationTests
     /// <param name="movement">The Movement struct containing all movement parameters.</param>
     /// <param name="config">The StretcherConfig with device constraints.</param>
     /// <param name="expectedErrors">The expected validation errors.</param>
+    /// <param name="finalResult">The final expected Movement Result</param>
     [Theory]
     [MemberData(nameof(ValidationTestData.GetTestCases), MemberType = typeof(ValidationTestData))]
     public void ValidateMovementTest(
@@ -28,11 +29,16 @@ public class ValidationTests
         int yAxis,
         Movement movement,
         StretcherConfig config,
-        List<(MovementComponent Component, ValidationError Error)> expectedErrors)
+        List<(MovementComponent Component, ValidationError Error)> expectedErrors,
+        MovementResult finalResult)
     {
         var res = ValidationManager.ValidateMove(rightArm, leftArm, yAxis, movement, config);
         
         Assert.Equivalent(expectedErrors, res.Errors, strict: true);
+        
+        res = ValidationManager.CorrectMovement(rightArm, leftArm, yAxis, movement, res, config);
+        
+        Assert.Equivalent(finalResult, res, strict: true);
     }
 }
 
