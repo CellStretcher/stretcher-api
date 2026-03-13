@@ -24,5 +24,11 @@ public enum MovementResultStatus
     /// <summary>
     ///     Indicates that the movement failed despite attempted correction.
     /// </summary>
-    FailureDespiteCorrection
+    FailureDespiteCorrection,
+    
+    /// <summary>
+    ///     Indicates that the movement was corrected to a zero movement. This happens if
+    ///     on of the positional limits is already reached.
+    /// </summary>
+    CorrectionToNullMovement
 }

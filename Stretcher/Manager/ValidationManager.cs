@@ -158,6 +158,9 @@ public static class ValidationManager
                 return result with { Status = MovementResultStatus.FailureDespiteCorrection };
             }
         }
+        
+        if (scaledMovement is { RightX: 0, LeftX: 0, Y: 0 })
+             return result with { Status = MovementResultStatus.CorrectionToNullMovement };
 
         return result with
         {

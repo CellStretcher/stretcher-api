@@ -108,7 +108,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
                 return res;
 
             res = ValidationManager.CorrectMovement(RightArm, LeftArm, YAxis, movement, res, StretcherConfig);
-            if (res.Status is MovementResultStatus.FailureDespiteCorrection)
+            if (res.Status is MovementResultStatus.FailureDespiteCorrection or MovementResultStatus.CorrectionToNullMovement)
                 return res;
 
             movement = res.CorrectedMovement;
