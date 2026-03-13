@@ -31,6 +31,17 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     Gets the current stretcher configuration from the configuration manager.
 	/// </summary>
 	private StretcherConfig StretcherConfig => _configManager.StretcherConfig;
+	
+	/// <summary>
+	///		The version of the device firmware. Initially set to "Unknown" until retrieved from
+	///		the device. Updated when a version response is received from the device.
+	/// </summary>
+	public string Version { get; private set; } = "Unknown";
+	
+	/// <summary>
+	///		Indicates whether the stretcher has been initialized.
+	/// </summary>
+	public bool IsInitialized { get; private set; }
 
 	/// <summary>
 	///     The position of the left arm.
@@ -124,6 +135,17 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
         _serialManager.SendMessage(msg);
         return res;
     }
+	
+	/// <summary>
+	///     Sends a command to retrieve the current status of the device, including the positions of the arms.
+	/// </summary>
+	/// <remarks>
+	///		This method can be used to check whether the device is initialized.
+	/// </remarks>
+	public void GetStatus()
+	{
+		_serialManager.SendMessage("s");
+	}
 
 	/// <summary>Moves the arms to the left by the specified number of steps.</summary>
 	/// <param name="leftX">Number of movement steps to the left (positive values).</param>
@@ -308,17 +330,22 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
         switch (data.ElementAt(0))
         {
             case 'v':
+	            Version = data[1..].Trim();
                 ApiLog.Log.Information("Device version: {0}", data[1..].Trim());
                 DataUpdateHandler?.Invoke();
 
                 break;
+            case 's':
             case 'R':
                 try
                 {
                     var motorPositions = data[1..].Trim().Split(';');
-                    if (motorPositions.Length != 3)
+                    if (motorPositions.Length < 3)
                         throw new IOException("Invalid motor positions format.");
-
+					
+                    if (!IsInitialized)
+	                    IsInitialized = true;
+                    
                     // The first value of motorPositions represents the right arm, second the left arm, third the Y-axis
                     RightArm = int.Parse(motorPositions[0], CultureInfo.InvariantCulture);
                     LeftArm = int.Parse(motorPositions[1], CultureInfo.InvariantCulture);
