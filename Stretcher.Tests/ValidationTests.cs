@@ -21,6 +21,7 @@ public class ValidationTests
     /// <param name="config">The StretcherConfig with device constraints.</param>
     /// <param name="expectedErrors">The expected validation errors.</param>
     /// <param name="finalResult">The final expected Movement Result</param>
+    /// <param name="isSetupComplete">Indicates if the setup is completed</param>
     [Theory]
     [MemberData(nameof(ValidationTestData.GetTestCases), MemberType = typeof(ValidationTestData))]
     public void ValidateMovementTest(
@@ -30,9 +31,10 @@ public class ValidationTests
         Movement movement,
         StretcherConfig config,
         List<(MovementComponent, ValidationError)> expectedErrors,
-        MovementResult finalResult)
+        MovementResult finalResult,
+        bool isSetupComplete = true)
     {
-        var res = ValidationManager.ValidateMove(rightArm, leftArm, yAxis, movement, config);
+        var res = ValidationManager.ValidateMove(rightArm, leftArm, yAxis, movement, config, isSetupComplete);
         
         Assert.Equivalent(expectedErrors, res.Errors, strict: true);
         

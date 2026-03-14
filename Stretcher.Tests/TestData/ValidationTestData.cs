@@ -13,9 +13,9 @@ public static class ValidationTestData
     ///     Gets all test cases for movement validation.
     /// </summary>
     /// <returns>TheoryData containing typed test case parameters.</returns>
-    public static TheoryData<int, int, int, Movement, StretcherConfig, List<(MovementComponent, ValidationError)>, MovementResult> GetTestCases()
+    public static TheoryData<int, int, int, Movement, StretcherConfig, List<(MovementComponent, ValidationError)>, MovementResult, bool> GetTestCases()
     {
-        var data = new TheoryData<int, int, int, Movement, StretcherConfig, List<(MovementComponent, ValidationError)>, MovementResult>();
+        var data = new TheoryData<int, int, int, Movement, StretcherConfig, List<(MovementComponent, ValidationError)>, MovementResult, bool>();
         
         var baseConfig = new StretcherConfig()
         {
@@ -25,12 +25,13 @@ public static class ValidationTestData
                 RightArmXMin = 250,
                 YMax = 1820,
                 YMin = 50,
+                MinDistanceBetweenArmMounts = 1500,
                 MicrometersPerStep = 1f,
                 StepsPerMicrometer = 1f,
                 GapBetweenArmsRange = 1000f,
                 GapThreshold = 1000f,
-                LeftMembraneBracketSize = 1000f,
-                RightMembraneBracketSize = 1000f,
+                LeftMembraneBracketSize = 2000f,
+                RightMembraneBracketSize = 2000f,
                 AllowAsymmetricCompletion = false,
                 AutoCorrectInvalidMovements = true,
                 FirmwareOverflowValue = 65536,
@@ -52,8 +53,9 @@ public static class ValidationTestData
             {
                 Status = MovementResultStatus.SuccessAfterCorrection,
                 Errors = [],
-                CorrectedMovement = new Movement(100, -100, 0, 1000)
-            }
+                ExecutedMovement = new Movement(100, -100, 0, 1000)
+            },
+            true
         );
 
         // Right arm - MaxPositionExceeded
@@ -69,8 +71,9 @@ public static class ValidationTestData
             {
                 Status = MovementResultStatus.SuccessAfterCorrection,
                 Errors = error,
-                CorrectedMovement = new Movement(3750, 0, 0, 3750)
-            }
+                ExecutedMovement = new Movement(3750, 0, 0, 3750)
+            },
+            true
         );
 
         // Right arm - MinPositionExceeded
@@ -86,8 +89,9 @@ public static class ValidationTestData
             {
                 Status = MovementResultStatus.SuccessAfterCorrection,
                 Errors = error,
-                CorrectedMovement = new Movement(-50, 0, 0, 50)
-            }
+                ExecutedMovement = new Movement(-50, 0, 0, 50)
+            },
+            true
         );
 
         // Left arm - MaxPositionExceeded
@@ -103,8 +107,9 @@ public static class ValidationTestData
             {
                 Status = MovementResultStatus.SuccessAfterCorrection,
                 Errors = error,
-                CorrectedMovement = new Movement(0, 3750, 0, 3750)
-            }
+                ExecutedMovement = new Movement(0, 3750, 0, 3750)
+            },
+            true
         );
 
         // Left arm - MinPositionExceeded
@@ -120,8 +125,9 @@ public static class ValidationTestData
             {
                 Status = MovementResultStatus.SuccessAfterCorrection,
                 Errors = error,
-                CorrectedMovement = new Movement(0, -50, 0, 50)
-            }
+                ExecutedMovement = new Movement(0, -50, 0, 50)
+            },
+            true
         );
 
         // Y-axis - MaxPositionExceeded
@@ -137,8 +143,9 @@ public static class ValidationTestData
             {
                 Status = MovementResultStatus.SuccessAfterCorrection,
                 Errors = error,
-                CorrectedMovement = new Movement(0, 0, 220, 220)
-            }
+                ExecutedMovement = new Movement(0, 0, 220, 220)
+            },
+            true
         );
 
         // Y-axis - MinPositionExceeded
@@ -154,25 +161,27 @@ public static class ValidationTestData
             {
                 Status = MovementResultStatus.SuccessAfterCorrection,
                 Errors = error,
-                CorrectedMovement = new Movement(0, 0, -50, 50)
-            }
+                ExecutedMovement = new Movement(0, 0, -50, 50)
+            },
+            true
         );
         
-        // BothArms - MinRangeExceeded
-        error = [(MovementComponent.BothArms, ValidationError.MinRangeExceeded)];
+        // BothArms - MinDistanceExceeded
+        error = [(MovementComponent.BothArms, ValidationError.MinDistanceExceeded)];
         data.Add(
             10000, // rightArm
             10000, // leftArm
             100,   // yAxis
-            new Movement(-9500, -9500, 0, 9500),
+            new Movement(-9000, -9000, 0, 9000),
             baseConfig,
             error,
             new MovementResult
             {
                 Status = MovementResultStatus.SuccessAfterCorrection,
                 Errors = error,
-                CorrectedMovement = new Movement(-9000, -9000, 0, 9000)
-            }
+                ExecutedMovement = new Movement(-8000, -8000, 0, 8000)
+            },
+            true
         );
 
         // Time too short -> MaxSpeedExceeded for arms (time < minTime)
@@ -192,8 +201,9 @@ public static class ValidationTestData
             {
                 Status = MovementResultStatus.SuccessAfterCorrection,
                 Errors = error,
-                CorrectedMovement = new Movement(400, 400, 400, (int)Math.Floor(400 * baseConfig.FirmwareMinStepTime))
-            }
+                ExecutedMovement = new Movement(400, 400, 400, (int)Math.Floor(400 * baseConfig.FirmwareMinStepTime))
+            },
+            true
         );
 
         // Time too long -> MinSpeedExceeded for all axes
@@ -213,8 +223,9 @@ public static class ValidationTestData
             {
                 Status = MovementResultStatus.SuccessAfterCorrection,
                 Errors = error,
-                CorrectedMovement = new Movement(400, 400, 400, 41954)
-            }
+                ExecutedMovement = new Movement(400, 400, 400, 41954)
+            },
+            true
         );
         
         // Time overflow -> time > baseConfig.FirmwareOverlowValue
@@ -230,8 +241,9 @@ public static class ValidationTestData
             {
                 Status = MovementResultStatus.SuccessAfterCorrection,
                 Errors = error,
-                CorrectedMovement = new Movement(4096, 4915, 0, baseConfig.FirmwareOverflowValue - 1)
-            }
+                ExecutedMovement = new Movement(4096, 4915, 0, baseConfig.FirmwareOverflowValue - 1)
+            },
+            true
         );
         
         // Forbidden asymmetric completion -> Left arm: MaxSpeedExceeded, Right arm: MinSpeedExceeded
@@ -253,8 +265,9 @@ public static class ValidationTestData
             {
                 Status = MovementResultStatus.FailureDespiteCorrection,
                 Errors = error.Concat(newError).ToList(),
-                CorrectedMovement = new Movement()
-            }
+                ExecutedMovement = new Movement()
+            },
+            true
         );
         
         // asymmetric completion -> Left arm: MaxSpeedExceeded, Right arm: MinSpeedExceeded
@@ -274,8 +287,27 @@ public static class ValidationTestData
             {
                 Status = MovementResultStatus.SuccessAfterCorrection,
                 Errors = error,
-                CorrectedMovement = new Movement(-50, -18000, 0, 5244)
-            }
+                ExecutedMovement = new Movement(-50, -18000, 0, 5244)
+            },
+            true
+        );
+        
+        // ArmMounts - MinDistanceExceeded
+        error = [(MovementComponent.ArmMounts, ValidationError.MinDistanceExceeded)];
+        data.Add(
+            2000, // rightArm
+            2000, // leftArm
+            100,   // yAxis
+            new Movement(-1500, -1500, 0, 1500),
+            baseConfig,
+            error,
+            new MovementResult
+            {
+                Status = MovementResultStatus.SuccessAfterCorrection,
+                Errors = error,
+                ExecutedMovement = new Movement(-1250, -1250, 0, 1250)
+            },
+            false
         );
         
         return data;
