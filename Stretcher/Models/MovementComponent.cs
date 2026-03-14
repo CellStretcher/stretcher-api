@@ -24,6 +24,11 @@ public enum MovementComponent
 	///     The position update of both arms and the resulting relative position.
 	/// </summary>
 	BothArms,
+	
+	/// <summary>
+	///		The updated position of the arm mounts.
+	/// </summary>
+	ArmMounts,
 
 	/// <summary>
 	///     The time parameter of the movement.
