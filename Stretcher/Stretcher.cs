@@ -125,6 +125,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	public MovementResult SendMove(Movement movement)
     {
         var res = ValidationManager.ValidateMove(RightArm, LeftArm, YAxis, movement, StretcherConfig, IsSetupComplete);
+		res.PlannedMovement = movement;
 
         if (res.Status is MovementResultStatus.Failure)
         {
