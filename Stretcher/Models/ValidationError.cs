@@ -42,5 +42,10 @@ public enum ValidationError
 	/// <summary>
 	///     Indicates that asymmetric completion of movements is not allowed.
 	/// </summary>
-	ForbiddenAsymmetricCompletion
+	ForbiddenAsymmetricCompletion,
+	
+	/// <summary>
+	///		Indicates that the desired position cannot be reached due to a change in stretch since the position was saved.
+	/// </summary>
+	PositionNotReachable
 }
