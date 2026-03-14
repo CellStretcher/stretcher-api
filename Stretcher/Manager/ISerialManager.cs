@@ -3,8 +3,8 @@
 namespace Stretcher.Manager;
 
 /// <summary>
-/// Interface for managing serial communication.
-/// Provides methods for connecting, sending messages, and closing the connection.
+///     Interface for managing serial communication.
+///     Provides methods for connecting, sending messages, and closing the connection.
 /// </summary>
 public interface ISerialManager
 {
@@ -17,18 +17,18 @@ public interface ISerialManager
     public bool IsConnected { get; }
 
     /// <summary>
-    /// Sends a message over the serial connection.
+    ///     Sends a message over the serial connection.
     /// </summary>
     /// <param name="message">The message to send.</param>
     internal void SendMessage(string message);
 
     /// <summary>
-    /// Closes the serial connection.
+    ///     Closes the serial connection.
     /// </summary>
     internal void Close();
 
     /// <summary>
-    /// Establishes a serial connection with the specified port name and baud rate.
+    ///     Establishes a serial connection with the specified port name and baud rate.
     /// </summary>
     /// <param name="portName">The name of the serial port to connect to.</param>
     /// <param name="callback">The callback which will be invoked on the data received event.</param>

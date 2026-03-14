@@ -33,15 +33,16 @@ public class StretcherUtils
                 {
                     var portNames = SerialPort.GetPortNames();
                     var queryResults = searcher.Get();
-                    var ports = (queryResults?
+                    var ports = queryResults?
                         .Cast<ManagementBaseObject?>()
                         .Select(p => p?["Caption"]?.ToString())
                         .Where(s => !string.IsNullOrEmpty(s))
-                        .ToList()) ?? [];
-                
+                        .ToList() ?? [];
+
                     foreach (var n in portNames)
                     {
-                        var match = ports.FirstOrDefault(s => s?.Contains(n, StringComparison.OrdinalIgnoreCase) ?? false);
+                        var match = ports.FirstOrDefault(s =>
+                            s?.Contains(n, StringComparison.OrdinalIgnoreCase) ?? false);
                         res.Add(n, match ?? n);
                     }
                 }
