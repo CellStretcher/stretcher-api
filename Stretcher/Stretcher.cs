@@ -122,7 +122,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
             if (res.Status is MovementResultStatus.FailureDespiteCorrection or MovementResultStatus.CorrectionToNullMovement)
                 return res;
 
-            movement = res.CorrectedMovement;
+            movement = res.ExecutedMovement;
         }
 
         var moveMode = movement.IsLinearMode ? "L" : "S";

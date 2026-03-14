@@ -37,7 +37,7 @@ public enum ValidationError
 	/// <summary>
 	///     The minimum distance limit between both arms was exceeded. This occurs when they move to close together.
 	/// </summary>
-	MinRangeExceeded,
+	MinDistanceExceeded,
 
 	/// <summary>
 	///     Indicates that asymmetric completion of movements is not allowed.

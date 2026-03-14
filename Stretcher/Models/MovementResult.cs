@@ -20,7 +20,7 @@ public record MovementResult
 	/// <summary>
 	///     The corrected movement after validation, if applicable.
 	/// </summary>
-	public Movement CorrectedMovement { get; set; }
+	public Movement ExecutedMovement { get; set; }
 
 	/// <summary>
 	///     Creates a successful movement result.

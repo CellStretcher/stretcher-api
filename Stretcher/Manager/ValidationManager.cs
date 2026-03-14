@@ -165,7 +165,7 @@ public static class ValidationManager
         return result with
         {
             Status = MovementResultStatus.SuccessAfterCorrection,
-            CorrectedMovement = scaledMovement,
+            ExecutedMovement = scaledMovement,
         };
     }
 
