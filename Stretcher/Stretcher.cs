@@ -28,9 +28,21 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	private readonly ISerialManager _serialManager = serialManager;
 
 	/// <summary>
-	///     Gets the current stretcher configuration from the configuration manager.
+	///     Allows temporary override of the stretcher configuration.
 	/// </summary>
-	private StretcherConfig StretcherConfig => _configManager.StretcherConfig;
+	/// <remarks>
+	///     When set to a non-null value, this configuration will be used instead of the one from the configuration manager.
+	///     Set to <c>null</c> to revert to using the default configuration from <see cref="_configManager"/>.
+	///     This is useful for temporarily applying different configuration settings without modifying
+	///     the configuration manager's state.
+	/// </remarks>
+	private StretcherConfig? OverrideStretcherConfig { get; set; } = null;
+	
+	/// <summary>
+	///     Gets the current stretcher configuration from the configuration manager.
+	///     Can be manually overridden if needed, otherwise always returns the latest configuration.
+	/// </summary>
+	private StretcherConfig StretcherConfig => OverrideStretcherConfig ?? _configManager.StretcherConfig;
 	
 	/// <summary>
 	///		The version of the device firmware. Initially set to "Unknown" until retrieved from
