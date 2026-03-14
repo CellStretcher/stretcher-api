@@ -138,9 +138,19 @@ public record StretcherConfig
     /// </summary>
     /// <remarks>
     ///     When set to true, the system will attempt to adjust invalid movements that are outside the valid range
-    ///     to ensure they comply with the defined limits. Default value is true.
+    ///     to ensure they comply with the defined limits. Default value is false.
     /// </remarks>
     public bool AutoCorrectInvalidMovements { get; set; }
+    
+    /// <summary>
+    ///     Indicates the type of time calculation from the speed percentage.
+    /// </summary>
+    /// <remarks>
+    ///     When set to true the percentage value is applied to the time range between the minimum and
+    ///     maximum time for the movement. When set to false, the time is calculated
+    ///     as the percentage of the minimal time (maximum speed) of the movement. Default value is false.
+    /// </remarks>
+    public bool LinearTimeFromSpeedPercentage { get; set; }
 
     /// <summary>
     ///     The critical value that causes an overflow in the firmware.
