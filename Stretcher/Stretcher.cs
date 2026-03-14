@@ -50,6 +50,11 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///		If <c>true</c>, the gap between the arms (with membrane brackets) will be validated. If <c>false</c> not.
 	/// </remarks>
 	public bool IsSetupComplete { get; set; } = true;
+	
+	/// <summary>
+	///		The number of steps corresponding to 100%.
+	/// </summary> 
+	public int StepsInHundredPercent { get; private set; }
 
 	/// <summary>
 	///     The position of the left arm.
@@ -155,9 +160,9 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 		_serialManager.SendMessage("s");
 	}
 
-	/// <summary>Moves the arms to the left by the specified number of steps.</summary>
-	/// <param name="leftX">Number of movement steps to the left (positive values).</param>
-	/// <param name="time">Movement duration in milliseconds.</param>
+	/// <summary>Moves the arms to the left by the specified distance.</summary>
+	/// <param name="leftX">The distance to move to the left.</param>
+	/// <param name="time">The duration of the movement.</param>
 	/// <param name="controlMode">
 	///     Arm(s) affected by the movement
 	///     (default: <see cref="ControlMode.BothArms" />).
@@ -167,25 +172,29 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     <c>false</c> for sinusoidal (default: <c>true</c>).
 	/// </param>
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
-	public MovementResult MoveLeft(int leftX, int time, ControlMode controlMode = ControlMode.BothArms,
+	public MovementResult MoveLeft(Distance leftX, Time time, ControlMode controlMode = ControlMode.BothArms,
         bool isLinearMode = true)
     {
+        var resolvedLeftX = leftX.Resolve(StepsInHundredPercent);
+        var resolvedTime = time.Resolve(StretcherUtils.GetMaxSpeedTime(resolvedLeftX, StretcherConfig), 
+            StretcherUtils.GetMinSpeedTime(resolvedLeftX, isLinearMode, StretcherConfig), StretcherConfig);
+        
         switch (controlMode)
         {
             case ControlMode.LeftArm:
-                return SendMove(new Movement(0, leftX, 0, time, isLinearMode));
+                return SendMove(new Movement(0, resolvedLeftX, 0, resolvedTime, isLinearMode));
             case ControlMode.RightArm:
-                return SendMove(new Movement(-leftX, 0, 0, time, isLinearMode));
+                return SendMove(new Movement(-resolvedLeftX, 0, 0, resolvedTime, isLinearMode));
             case ControlMode.BothArms:
-                return SendMove(new Movement(-leftX, leftX, 0, time, isLinearMode));
+                return SendMove(new Movement(-resolvedLeftX, resolvedLeftX, 0, resolvedTime, isLinearMode));
             default:
                 return new MovementResult();
         }
     }
 
-	/// <summary>Moves the arms to the right by the specified number of steps.</summary>
-	/// <param name="rightX">Number of movement steps to the right (positive values).</param>
-	/// <param name="time">Movement duration in milliseconds.</param>
+	/// <summary>Moves the arms to the right by the specified distance.</summary>
+	/// <param name="rightX">The distance to move to the right.</param>
+	/// <param name="time">The duration of the movement.</param>
 	/// <param name="controlMode">
 	///     Arm(s) affected by the movement
 	///     (default: <see cref="ControlMode.BothArms" />).
@@ -195,51 +204,57 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     <c>false</c> for sinusoidal (default: <c>true</c>).
 	/// </param>
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
-	public MovementResult MoveRight(int rightX, int time, ControlMode controlMode = ControlMode.BothArms,
+	public MovementResult MoveRight(Distance rightX, Time time, ControlMode controlMode = ControlMode.BothArms,
         bool isLinearMode = true)
     {
-        return MoveLeft(-rightX, time, controlMode, isLinearMode);
+        return MoveLeft(rightX.Invert(), time, controlMode, isLinearMode);
     }
 
-	/// <summary>Moves the arms forward by the specified amount.</summary>
-	/// <param name="y">Number of movement steps forward (positive values).</param>
-	/// <param name="time">Movement duration in milliseconds.</param>
+	/// <summary>Moves the arms forward by the specified distance.</summary>
+	/// <param name="y">The distance to move forward.</param>
+	/// <param name="time">The duration of the movement.</param>
 	/// <param name="isLinearMode">
 	///     <c>true</c> for linear movement,
 	///     <c>false</c> for sinusoidal (default: <c>true</c>).
 	/// </param>
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
-	public MovementResult MoveForward(int y, int time, bool isLinearMode = true)
+	public MovementResult MoveForward(Distance y, Time time, bool isLinearMode = true)
     {
-        return SendMove(new Movement(0, 0, -y, time, isLinearMode));
+        var resolvedY = y.Resolve(StretcherConfig.YMax - StretcherConfig.YMin);
+        var resolvedTime = time.Resolve(StretcherUtils.GetMaxSpeedTime(resolvedY, StretcherConfig), 
+            StretcherUtils.GetMinSpeedTime(resolvedY, isLinearMode, StretcherConfig), StretcherConfig);
+        return SendMove(new Movement(0, 0, -resolvedY, resolvedTime, isLinearMode));
     }
 
-	/// <summary>Moves the arms backward by the specified amount.</summary>
-	/// <param name="y">Number of movement steps backward (positive values).</param>
-	/// <param name="time">Movement duration in milliseconds.</param>
+	/// <summary>Moves the arms backward by the specified distance.</summary>
+	/// <param name="y">The distance to move backward.</param>
+	/// <param name="time">The duration of the movement.</param>
 	/// <param name="isLinearMode">
 	///     <c>true</c> for linear movement,
 	///     <c>false</c> for sinusoidal (default: <c>true</c>).
 	/// </param>
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
-	public MovementResult MoveBackward(int y, int time, bool isLinearMode = true)
+	public MovementResult MoveBackward(Distance y, Time time, bool isLinearMode = true)
     {
-        return MoveForward(-y, time, isLinearMode);
+        return MoveForward(y.Invert(), time, isLinearMode);
     }
 
 	/// <summary>
 	///     Stretches the arms outward symmetrically.
 	/// </summary>
-	/// <param name="stretchX">The number of steps for each arm.</param>
-	/// <param name="time">The duration of the stretch in milliseconds.</param>
+	/// <param name="stretchX">The distance for each arm to stretch.</param>
+	/// <param name="time">The duration of the stretch.</param>
 	/// <param name="isLinearMode">
 	///     <c>true</c> for linear movement,
 	///     <c>false</c> for sinusoidal (default: <c>true</c>).
 	/// </param>
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
-	public MovementResult Stretch(int stretchX, int time, bool isLinearMode = true)
+	public MovementResult Stretch(Distance stretchX, Time time, bool isLinearMode = true)
     {
-        return SendMove(new Movement(stretchX / 2, stretchX / 2, 0, time, isLinearMode));
+        var resolvedStretchX = stretchX.Resolve(StepsInHundredPercent);
+        var resolvedTime = time.Resolve(StretcherUtils.GetMaxSpeedTime(resolvedStretchX / 2, StretcherConfig), 
+            StretcherUtils.GetMinSpeedTime(resolvedStretchX / 2, isLinearMode, StretcherConfig), StretcherConfig);
+        return SendMove(new Movement(resolvedStretchX / 2, resolvedStretchX / 2, 0, resolvedTime, isLinearMode));
     }
 
 	/// <summary>
@@ -251,42 +266,48 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     bracket sizes. This ensures that the membrane remains centered during stretching,
 	///     even if the arms are not symmetrically positioned.
 	/// </remarks>
-	/// <param name="stretchX">The total number of stretch steps to distribute between both arms.</param>
-	/// <param name="time">The duration of the stretch movement in milliseconds.</param>
+	/// <param name="stretchX">The distance to distribute between both arms.</param>
+	/// <param name="time">The duration of the stretch movement.</param>
 	/// <param name="isLinearMode">
 	///     <c>true</c> for linear movement,
 	///     <c>false</c> for sinusoidal movement (default: <c>true</c>).
 	/// </param>
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
-	public MovementResult StretchBalanced(int stretchX, int time, bool isLinearMode = true)
+	public MovementResult StretchBalanced(Distance stretchX, Time time, bool isLinearMode = true)
     {
+        var resolvedStretchX = stretchX.Resolve(StepsInHundredPercent);
+        
         var gap = StretcherConfig.GapBetweenArmsRange * StretcherConfig.StepsPerMicrometer;
         var leftBracketSize = StretcherConfig.LeftMembraneBracketSize * StretcherConfig.StepsPerMicrometer;
         var rightBracketSize = StretcherConfig.RightMembraneBracketSize * StretcherConfig.StepsPerMicrometer;
 
-
         var currentPositionRatio = (LeftArm + gap / 2 - leftBracketSize) /
                                    (RightArm + LeftArm + gap - leftBracketSize - rightBracketSize);
 
-        var leftArmStretchX = (int)Math.Round(stretchX * currentPositionRatio);
-        var rightArmStretchX = stretchX - leftArmStretchX;
+        var leftArmStretchX = (int)Math.Round(resolvedStretchX * currentPositionRatio);
+        var rightArmStretchX = resolvedStretchX - leftArmStretchX;
+        
+        var resolvedTime = time.Resolve(
+	        StretcherUtils.GetMaxSpeedTime(Math.Max(leftArmStretchX, rightArmStretchX), StretcherConfig), 
+	        StretcherUtils.GetMinSpeedTime(Math.Min(leftArmStretchX, rightArmStretchX), isLinearMode, StretcherConfig),
+	        StretcherConfig);
 
-        return SendMove(new Movement(rightArmStretchX, leftArmStretchX, 0, time, isLinearMode));
+        return SendMove(new Movement(rightArmStretchX, leftArmStretchX, 0, resolvedTime, isLinearMode));
     }
 
 	/// <summary>
 	///     Contracts the arms inward symmetrically.
 	/// </summary>
-	/// <param name="contractX">The number of steps for each arm.</param>
-	/// <param name="time">The duration of the contract in milliseconds.</param>
+	/// <param name="contractX">The distance to contract.</param>
+	/// <param name="time">The duration of the contract.</param>
 	/// <param name="isLinearMode">
 	///     <c>true</c> for linear movement,
 	///     <c>false</c> for sinusoidal (default: <c>true</c>).
 	/// </param>
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
-	public MovementResult Contract(int contractX, int time, bool isLinearMode = true)
+	public MovementResult Contract(Distance contractX, Time time, bool isLinearMode = true)
     {
-        return Stretch(-contractX, time, isLinearMode);
+        return Stretch(contractX.Invert(), time, isLinearMode);
     }
 
 	/// <summary>
@@ -297,16 +318,16 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     the contraction distance proportionally between both arms to keep the membrane
 	///     centered.
 	/// </remarks>
-	/// <param name="contractX">The total number of contraction steps to distribute between both arms.</param>
-	/// <param name="time">The duration of the contraction movement in milliseconds.</param>
+	/// <param name="contractX">The total contraction distance to distribute between both arms.</param>
+	/// <param name="time">The duration of the contraction movement.</param>
 	/// <param name="isLinearMode">
 	///     <c>true</c> for linear movement,
 	///     <c>false</c> for sinusoidal movement (default: <c>true</c>).
 	/// </param>
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
-	public MovementResult ContractBalanced(int contractX, int time, bool isLinearMode = true)
+	public MovementResult ContractBalanced(Distance contractX, Time time, bool isLinearMode = true)
     {
-        return StretchBalanced(-contractX, time, isLinearMode);
+        return StretchBalanced(contractX.Invert(), time, isLinearMode);
     }
 
 	/// <summary>
@@ -378,6 +399,21 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
             }
         }
     }
+
+	/// <summary>
+	///     Calculates and sets the number of steps corresponding to the current arm positions as 100%.
+	/// </summary>
+	/// <remarks>
+	///		This value is used to resolve percentage-based distances to absolute steps in movement commands.
+	/// </remarks>
+	public void SetHundredPercent()
+	{
+		var gap = StretcherConfig.GapBetweenArmsRange * StretcherConfig.StepsPerMicrometer;
+		var leftBracketSize = StretcherConfig.LeftMembraneBracketSize * StretcherConfig.StepsPerMicrometer;
+		var rightBracketSize = StretcherConfig.RightMembraneBracketSize * StretcherConfig.StepsPerMicrometer;
+		
+		StepsInHundredPercent = (int)Math.Round(RightArm + LeftArm + gap - leftBracketSize - rightBracketSize);
+	}
 
 	/// <summary>
 	///		Releases all resources used by the <see cref="Stretcher"/> instance.

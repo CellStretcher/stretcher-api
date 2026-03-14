@@ -82,6 +82,10 @@ public static class JsonSchema
                                                                              "type": "boolean",
                                                                              "description": "Indicates whether invalid movements should be automatically corrected by the system."
                                                                            },
+                                                                           "linearTimeFromSpeedPercentage": {
+                                                                             "type": "boolean",
+                                                                             "description": "Indicates the type of time calculation from the speed percentage."
+                                                                           },
                                                                            "firmwareOverflowValue": {
                                                                              "type": "integer",
                                                                              "minimum": 1,

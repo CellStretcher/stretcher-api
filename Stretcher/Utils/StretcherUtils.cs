@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using System.IO.Ports;
 using System.Management;
+using Stretcher.Models;
 
 namespace Stretcher.Utils;
 
@@ -54,5 +55,56 @@ public class StretcherUtils
         }
 
         return res;
+    }
+    
+    /// <summary>
+    ///     Calculates the maximum time allowed for a movement to achieve the minimum speed constraint.
+    ///     This is derived from the stretcher firmware's minimum speed limitations.
+    /// </summary>
+    /// <param name="steps">The number of steps to move.</param>
+    /// <param name="isLinearMode">Indicates whether to use linear (true) or sinusoidal (false) motion profile.</param>
+    /// <param name="config">The stretcher configuration containing firmware constants.</param>
+    /// <param name="clamp">
+    ///     If <c>true</c>, the calculated time will be clamped to the range between 0 and
+    ///     the maximum allowable firmware overflow value minus 1. If <c>false</c>, the
+    ///     calculated time will not be clamped (default: <c>true</c>).
+    /// </param>
+    /// <returns>The maximum time in milliseconds that allows the movement to stay within minimum speed limits.</returns>
+    public static int GetMinSpeedTime(int steps, bool isLinearMode, StretcherConfig config, bool clamp = true)
+    {
+        steps = Math.Abs(steps);
+        int time;
+        if (steps == 0)
+        {
+            time = int.MaxValue;
+        }
+        else
+        {
+            var v = config.FirmwareOverflowValue - 1 -
+                    (isLinearMode ? config.FirmwareLinearModeSpeedOffset : config.FirmwareSinusoidalModeSpeedOffset);
+
+            time = (int)Math.Floor(v * (config.FirmwareTimeBase * steps) + config.FirmwareMinStepTime * steps);
+        }
+
+        return clamp ? Math.Clamp(time, 0, config.FirmwareOverflowValue - 1) : time;
+    }
+
+    /// <summary>
+    ///     Calculates the minimum time required for a movement based on the maximum speed constraint.
+    ///     This ensures the movement does not exceed the maximum allowable speed.
+    /// </summary>
+    /// <param name="steps">The number of steps to move.</param>
+    /// <param name="config">The stretcher configuration containing firmware constants.</param>
+    /// <param name="clamp">
+    ///     If <c>true</c>, the calculated time will be clamped to the range between 0 and
+    ///     the maximum allowable firmware overflow value minus 1. If <c>false</c>, the
+    ///     calculated time will not be clamped (default: <c>true</c>).
+    /// </param>
+    /// <returns>The minimum time in milliseconds required to keep the movement within maximum speed limits.</returns>
+    public static int GetMaxSpeedTime(int steps, StretcherConfig config, bool clamp = true)
+    {
+        // Derived from stretcher firmware
+        var maxSpeedTime = (int)Math.Floor(config.FirmwareMinStepTime * Math.Abs(steps) + 0.2f - 1e-5f);
+        return clamp ? Math.Clamp(maxSpeedTime, 0, config.FirmwareOverflowValue - 1) : maxSpeedTime;
     }
 }
