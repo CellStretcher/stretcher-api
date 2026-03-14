@@ -60,6 +60,12 @@ public record StretcherConfig
     ///     Physical limit should be 0, but set to 50 to provide a safety margin.
     /// </remarks>
     public int YMin { get; set; } = 50;
+    
+    /// <summary>
+    ///    Minimum sum of both arms positions in steps.
+    ///    This value prevents the two arm mounts from colliding on the rail.
+    /// </summary>
+    public int MinDistanceBetweenArmMounts { get; set; } = 1500;
 
     /// <summary>
     ///     Number of micrometers per step for the stretcher device.

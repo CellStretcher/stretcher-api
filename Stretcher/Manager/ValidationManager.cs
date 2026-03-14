@@ -18,13 +18,16 @@ public static class ValidationManager
     /// <param name="yAxis">The current position of the Y-axis.</param>
     /// <param name="movement">The <see cref="Movement" /> struct containing all movement parameters.</param>
     /// <param name="config">The stretcher configuration containing limit values.</param>
+    /// <param name="isSetupComplete">Indicates whether the stretcher setup is complete and the membrane is mounted</param>
     /// <returns>A ValidationResult indicating success or containing a list of all errors encountered.</returns>
     public static MovementResult ValidateMove(
         int rightArm,
         int leftArm,
         int yAxis,
         Movement movement,
-        StretcherConfig config)
+        StretcherConfig config,
+        bool isSetupComplete = true
+        )
     {
         var errors = new List<(MovementComponent Component, ValidationError Error)>();
 
@@ -50,12 +53,19 @@ public static class ValidationManager
             errors.Add((MovementComponent.YAxis, ValidationError.MaxPositionExceeded));
 
         // Validate gap between arms to prevent collision
-        var actualGap = rightArm + movement.RightX + leftArm + movement.LeftX +
-                        config.GapBetweenArmsRange * config.StepsPerMicrometer;
-        var minGap = (config.LeftMembraneBracketSize + config.RightMembraneBracketSize + config.GapThreshold) *
-                     config.StepsPerMicrometer;
-        if (actualGap < minGap)
-            errors.Add((MovementComponent.BothArms, ValidationError.MinRangeExceeded));
+        if (isSetupComplete)
+        {
+            var actualGap = rightArm + movement.RightX + leftArm + movement.LeftX +
+                            config.GapBetweenArmsRange * config.StepsPerMicrometer;
+            var minGap = (config.LeftMembraneBracketSize + config.RightMembraneBracketSize + config.GapThreshold) *
+                         config.StepsPerMicrometer;
+            if (actualGap < minGap)
+                errors.Add((MovementComponent.BothArms, ValidationError.MinDistanceExceeded));
+        }
+        
+        // Validate gap between arm mounts to prevent collision
+        if (rightArm + movement.RightX + leftArm + movement.LeftX < config.MinDistanceBetweenArmMounts)
+            errors.Add((MovementComponent.ArmMounts, ValidationError.MinDistanceExceeded));
 
         // Validate overall time parameter
         if (movement.Time >= config.FirmwareOverflowValue)
@@ -185,7 +195,6 @@ public static class ValidationManager
     private static int GetMinSpeedTime(int steps, bool isLinearMode, StretcherConfig config, bool clamp = true)
     {
         int time;
-        //Todo: What happens for steps = 1?
         if (steps == 0)
         {
             time = int.MaxValue;
@@ -272,19 +281,30 @@ public static class ValidationManager
                 scaleFactors.Add(Math.Clamp(1 - Math.Abs((position - limit) / (float)movementValue), 0, 1));
             }
 
-            if (error.Error is ValidationError.MinRangeExceeded)
+            if (error is (MovementComponent.BothArms, ValidationError.MinDistanceExceeded))
             {
                 var actualGap = rightArm + movement.RightX + leftArm + movement.LeftX +
                                 config.GapBetweenArmsRange * config.StepsPerMicrometer;
-                var minGap = (config.LeftMembraneBracketSize + config.RightMembraneBracketSize) *
-                             config.StepsPerMicrometer +
-                             config.GapThreshold;
+                var minGap = (config.LeftMembraneBracketSize + config.RightMembraneBracketSize + config.GapThreshold) *
+                             config.StepsPerMicrometer;
                 var totalMovement = movement.RightX + movement.LeftX;
 
                 if (totalMovement == 0)
                     continue;
 
                 scaleFactors.Add(Math.Clamp(1 - Math.Abs((actualGap - minGap) / totalMovement), 0, 1));
+            }
+            
+            if (error is (MovementComponent.ArmMounts, ValidationError.MinDistanceExceeded))
+            {
+                var actualDistance = rightArm + movement.RightX + leftArm + movement.LeftX;
+                var totalMovement = movement.RightX + movement.LeftX;
+
+                if (totalMovement == 0)
+                    continue;
+
+                scaleFactors.Add(
+                    Math.Clamp(1 - Math.Abs((config.MinDistanceBetweenArmMounts - actualDistance) / (float)totalMovement), 0, 1));
             }
 
             if (error.Error is ValidationError.MaxTimeExceeded)

@@ -44,6 +44,14 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	public bool IsInitialized { get; private set; }
 
 	/// <summary>
+	///		Indicates whether the initial setup of the stretcher is complete. This includes initialization and mounting the membrane.
+	/// </summary>
+	/// <remarks>
+	///		If <c>true</c>, the gap between the arms (with membrane brackets) will be validated. If <c>false</c> not.
+	/// </remarks>
+	public bool IsSetupComplete { get; set; } = true;
+
+	/// <summary>
 	///     The position of the left arm.
 	/// </summary>
 	public int LeftArm { get; internal set; }
@@ -111,7 +119,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
 	public MovementResult SendMove(Movement movement)
     {
-        var res = ValidationManager.ValidateMove(RightArm, LeftArm, YAxis, movement, StretcherConfig);
+        var res = ValidationManager.ValidateMove(RightArm, LeftArm, YAxis, movement, StretcherConfig, IsSetupComplete);
 
         if (res.Status is MovementResultStatus.Failure)
         {
@@ -133,7 +141,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
                   $"{FormatSigned(movement.Y)};" +
                   $"{movement.Time:00000}";
         _serialManager.SendMessage(msg);
-        return res;
+        return res with { ExecutedMovement = movement };
     }
 	
 	/// <summary>

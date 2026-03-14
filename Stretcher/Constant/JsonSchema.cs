@@ -49,6 +49,10 @@ public static class JsonSchema
                                                                              "minimum": 0,
                                                                              "description": "Lower limit for the Y axis (minimum Y position)."
                                                                            },
+                                                                           "minDistanceBetweenArmMounts": {
+                                                                             "type": "integer",
+                                                                             "description": "Minimum sum of both arms positions in steps."
+                                                                           },
                                                                            "micrometersPerStep": {
                                                                              "type": "number",
                                                                              "minimum": 0,
@@ -109,6 +113,7 @@ public static class JsonSchema
                                                                            "rightArmXMin",
                                                                            "yMax",
                                                                            "yMin",
+                                                                           "minDistanceBetweenArmMounts",
                                                                            "micrometersPerStep",
                                                                            "gapBetweenArmsRange",
                                                                            "gapThreshold",
