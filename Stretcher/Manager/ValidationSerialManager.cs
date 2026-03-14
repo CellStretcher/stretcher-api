@@ -51,9 +51,9 @@ public class ValidationSerialManager : ISerialManager
         try
         {
             var positions = message.Split(';');
-            Stretcher.RightArm = int.Parse(positions[2], CultureInfo.InvariantCulture);
-            Stretcher.LeftArm = int.Parse(positions[3], CultureInfo.InvariantCulture);
-            Stretcher.YAxis = int.Parse(positions[4], CultureInfo.InvariantCulture);
+            Stretcher.RightArm += int.Parse(positions[2], CultureInfo.InvariantCulture);
+            Stretcher.LeftArm += int.Parse(positions[3], CultureInfo.InvariantCulture);
+            Stretcher.YAxis += int.Parse(positions[4], CultureInfo.InvariantCulture);
         }
         catch (Exception e)
         {
