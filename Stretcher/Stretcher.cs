@@ -160,7 +160,9 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 		_serialManager.SendMessage("s");
 	}
 
-	/// <summary>Moves the arms to the left by the specified distance.</summary>
+	/// <summary>
+	///		Moves the arms to the left by the specified distance.
+	/// </summary>
 	/// <param name="leftX">The distance to move to the left.</param>
 	/// <param name="time">The duration of the movement.</param>
 	/// <param name="controlMode">
@@ -192,7 +194,9 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
         }
     }
 
-	/// <summary>Moves the arms to the right by the specified distance.</summary>
+	/// <summary>
+	///		Moves the arms to the right by the specified distance.
+	/// </summary>
 	/// <param name="rightX">The distance to move to the right.</param>
 	/// <param name="time">The duration of the movement.</param>
 	/// <param name="controlMode">
@@ -210,7 +214,9 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
         return MoveLeft(rightX.Invert(), time, controlMode, isLinearMode);
     }
 
-	/// <summary>Moves the arms forward by the specified distance.</summary>
+	/// <summary>
+	///		Moves the arms forward by the specified distance.
+	/// </summary>
 	/// <param name="y">The distance to move forward.</param>
 	/// <param name="time">The duration of the movement.</param>
 	/// <param name="isLinearMode">
@@ -226,7 +232,9 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
         return SendMove(new Movement(0, 0, -resolvedY, resolvedTime, isLinearMode));
     }
 
-	/// <summary>Moves the arms backward by the specified distance.</summary>
+	/// <summary>
+	///		Moves the arms backward by the specified distance.
+	/// </summary>
 	/// <param name="y">The distance to move backward.</param>
 	/// <param name="time">The duration of the movement.</param>
 	/// <param name="isLinearMode">
