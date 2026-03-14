@@ -140,7 +140,7 @@ public record StretcherConfig
     ///     When set to true, the system will attempt to adjust invalid movements that are outside the valid range
     ///     to ensure they comply with the defined limits. Default value is true.
     /// </remarks>
-    public bool AutoCorrectInvalidMovements { get; set; } = true;
+    public bool AutoCorrectInvalidMovements { get; set; }
 
     /// <summary>
     ///     The critical value that causes an overflow in the firmware.
