@@ -36,7 +36,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     This is useful for temporarily applying different configuration settings without modifying
 	///     the configuration manager's state.
 	/// </remarks>
-	private StretcherConfig? OverrideStretcherConfig { get; set; } = null;
+	private StretcherConfig? OverrideStretcherConfig { get; set; }
 	
 	/// <summary>
 	///     Gets the current stretcher configuration from the configuration manager.
