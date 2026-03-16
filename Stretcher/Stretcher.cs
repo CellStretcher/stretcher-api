@@ -28,9 +28,21 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	private readonly ISerialManager _serialManager = serialManager;
 
 	/// <summary>
-	///     Gets the current stretcher configuration from the configuration manager.
+	///     Allows temporary override of the stretcher configuration.
 	/// </summary>
-	private StretcherConfig StretcherConfig => _configManager.StretcherConfig;
+	/// <remarks>
+	///     When set to a non-null value, this configuration will be used instead of the one from the configuration manager.
+	///     Set to <c>null</c> to revert to using the default configuration from <see cref="_configManager"/>.
+	///     This is useful for temporarily applying different configuration settings without modifying
+	///     the configuration manager's state.
+	/// </remarks>
+	private StretcherConfig? OverrideStretcherConfig { get; set; }
+	
+	/// <summary>
+	///     Gets the current stretcher configuration from the configuration manager.
+	///     Can be manually overridden if needed, otherwise always returns the latest configuration.
+	/// </summary>
+	private StretcherConfig StretcherConfig => OverrideStretcherConfig ?? _configManager.StretcherConfig;
 	
 	/// <summary>
 	///		The version of the device firmware. Initially set to "Unknown" until retrieved from
@@ -125,6 +137,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	public MovementResult SendMove(Movement movement)
     {
         var res = ValidationManager.ValidateMove(RightArm, LeftArm, YAxis, movement, StretcherConfig, IsSetupComplete);
+		res.PlannedMovement = movement;
 
         if (res.Status is MovementResultStatus.Failure)
         {
@@ -284,15 +297,9 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	public MovementResult StretchBalanced(Distance stretchX, Time time, bool isLinearMode = true)
     {
         var resolvedStretchX = stretchX.Resolve(StepsInHundredPercent);
-        
-        var gap = StretcherConfig.GapBetweenArmsRange * StretcherConfig.StepsPerMicrometer;
-        var leftBracketSize = StretcherConfig.LeftMembraneBracketSize * StretcherConfig.StepsPerMicrometer;
-        var rightBracketSize = StretcherConfig.RightMembraneBracketSize * StretcherConfig.StepsPerMicrometer;
+        var currentXRatio = GetCurrentXRatio();
 
-        var currentPositionRatio = (LeftArm + gap / 2 - leftBracketSize) /
-                                   (RightArm + LeftArm + gap - leftBracketSize - rightBracketSize);
-
-        var leftArmStretchX = (int)Math.Round(resolvedStretchX * currentPositionRatio);
+        var leftArmStretchX = (int)Math.Round(resolvedStretchX * currentXRatio);
         var rightArmStretchX = resolvedStretchX - leftArmStretchX;
         
         var resolvedTime = time.Resolve(
@@ -337,6 +344,174 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
     {
         return StretchBalanced(contractX.Invert(), time, isLinearMode);
     }
+
+	/// <summary>
+	///     Moves the membrane to an absolute position specified as a fraction of the available range.
+	/// </summary>
+	/// <remarks>
+	///     The method internally validates that the target position is reachable within the device's
+	///     constraints. If validation fails due to position limits or distance constraints, a result
+	///     containing a <see cref="ValidationError.PositionNotReachable"/> error is returned without
+	///		executing the movement.
+	///     During execution, asymmetric completion and autocorrection is temporarily enabled to allow
+	///		the X and Y axes to complete at different times, providing optimal movement control.
+	/// </remarks>
+	/// <param name="xRatio">
+	///     The target horizontal position as a ratio of the available range (0.0 to 1.0).
+	///     0.0 = left bracket edge, 1.0 = right bracket edge.
+	/// </param>
+	/// <param name="yRatio">
+	///     The target vertical position as a ratio of the available range (0.0 to 1.0).
+	///     0.0 = YMin, 1.0 = YMax.
+	/// </param>
+	/// <param name="time">
+	///     The duration for the movement. Can be specified as absolute milliseconds or as a speed percentage.
+	/// </param>
+	/// <param name="isLinearMode">
+	///     <c>true</c> for linear movement profile,
+	///     <c>false</c> for sinusoidal movement profile (default: <c>true</c>).
+	/// </param>
+	/// <returns>
+	///     A <see cref="MovementResult"/> indicating the validation and execution status of the command.
+	///     If successful, contains the executed movement parameters.
+	/// </returns>
+	public MovementResult GoTo(float xRatio, float yRatio, Time time, bool isLinearMode = true)
+	{
+		var currentXRatio = GetCurrentXRatio();
+		var currentYRatio = GetCurrentYRatio();
+		
+		// setup validation stretcher with current positions and configuration,
+		// enable autocorrection and asymmetric completion to allow successful movement
+		// even if the axes complete at different times.
+		var serialManager = new ValidationSerialManager();
+		var stretcher = new Stretcher(serialManager, _configManager);
+		var config = StretcherConfig with { AllowAsymmetricCompletion = true, AutoCorrectInvalidMovements =  true };
+		
+		stretcher.OverrideStretcherConfig = config;
+		serialManager.Stretcher = stretcher;
+		serialManager.SetMotorPositions(RightArm, LeftArm, YAxis);
+		stretcher.SetHundredPercent();
+		
+		// calculate the required movement for each axis based on the target fractions and current ratios
+		var movementLeft = (Math.Clamp(xRatio, 0, 1) - currentXRatio) * 100;
+		var movementForward = (currentYRatio - Math.Clamp(yRatio, 0, 1)) * 100;
+		
+		// simulate the movements on the validation stretcher
+		var res1 = stretcher.MoveLeft(Distance.FromPercentage(movementLeft), time, isLinearMode: isLinearMode);
+		var res2 = stretcher.MoveForward(Distance.FromPercentage(movementForward), time, isLinearMode);
+		
+		// if any of the movements failed due to position limits or distance constraints, return a not reachable error
+		if (res1.Errors.Concat(res2.Errors).Select( e => e.Error).Any(e => e is
+			    ValidationError.MinPositionExceeded or 
+			    ValidationError.MaxPositionExceeded or 
+			    ValidationError.MinDistanceExceeded))
+		{
+			var errors = res1.Errors.Concat(res2.Errors).ToList();
+			errors.Add((MovementComponent.BothArms, ValidationError.PositionNotReachable));
+			return MovementResult.Failure(errors);
+		}
+		
+		// determine the maximum and minimum movement across the axes
+		// to calculate appropriate timing for the movement command
+		var max = new List<int>
+		{
+			Math.Abs(res1.ExecutedMovement.RightX),
+			Math.Abs(res1.ExecutedMovement.LeftX),
+			Math.Abs(res2.ExecutedMovement.Y)
+		}.Max();
+
+		var minList = new List<int>
+		{
+			Math.Abs(res1.ExecutedMovement.RightX),
+			Math.Abs(res1.ExecutedMovement.LeftX),
+			Math.Abs(res2.ExecutedMovement.Y)
+		}.Where(m => m != 0).ToList();
+		var min = minList.Count != 0 ? minList.Min() : 0;
+		
+		// override configuration to guarantee successful execution
+		OverrideStretcherConfig = config;
+		
+		// execute the movement on the real stretcher with the validated parameters from the simulation
+		var res = SendMove(
+			new Movement(
+			res1.ExecutedMovement.RightX,
+			res1.ExecutedMovement.LeftX,
+			res2.ExecutedMovement.Y,
+			time.Resolve(
+				StretcherUtils.GetMaxSpeedTime(max, StretcherConfig), 
+				StretcherUtils.GetMinSpeedTime(min, isLinearMode, StretcherConfig),
+				StretcherConfig), isLinearMode
+			)
+		);
+		
+		// reset OverrideStretcherConfig to ensure future movements
+		// use the default configuration from the configuration manager
+		OverrideStretcherConfig = null;
+		
+		return res;
+	}
+
+	/// <summary>
+	///     Calculates the current position ratio of the stretcher membrane on both X and Y axes.
+	/// </summary>
+	/// <remarks>
+	///     This method computes normalized position values (0.0 to 1.0) for the membrane's position
+	///     relative to the full range of motion on both axes.
+	///     <para> X-Axis Ratio Calculation:
+	///     The X ratio represents the membrane's horizontal position within the available stretch range.
+	///     The membrane bracket on the left side corresponds to a ratio of 0, and the bracket on the
+	///     right side corresponds to a ratio of 1. This calculation accounts for the gap between the
+	///     arms and the sizes of the membrane brackets on both sides.</para>
+	///		<para> Y-Axis Ratio Calculation:
+	///     The Y ratio represents the membrane's vertical position within the configured Y-axis limits.
+	///     A ratio of 0 corresponds to <see cref="StretcherConfig.YMin"/> (lower limit), and a ratio
+	///     of 1 corresponds to <see cref="StretcherConfig.YMax"/> (upper limit).</para>
+	/// </remarks>
+	/// <returns> A tuple containing:
+	///		<list type="bullet">
+	///         <item><description><see cref="float"/> xRatio: Normalized horizontal position (0.0 to 1.0)</description></item>
+	///         <item><description><see cref="float"/> yRatio: Normalized vertical position (0.0 to 1.0)</description></item>
+	///     </list>
+	/// </returns>
+	public (float xRatio, float yRatio) GetCurrentPositionRatio()
+	{
+		return (GetCurrentXRatio(), GetCurrentYRatio());
+	}
+	
+	/// <summary>
+	///     Calculates the current horizontal position ratio of the membrane within the available stretch range.
+	/// </summary>
+	/// <remarks>
+	///     The ratio accounts for the gap between the arms and the membrane bracket sizes.
+	///     A ratio of 0.0 represents the left bracket edge, and 1.0 represents the right bracket edge.
+	/// </remarks>
+	/// <returns>
+	///     A normalized value (0.0 to 1.0) representing the membrane's horizontal position.
+	/// </returns>
+	private float GetCurrentXRatio()
+	{
+		var gap = StretcherConfig.GapBetweenArmsRange * StretcherConfig.StepsPerMicrometer;
+		var leftBracketSize = StretcherConfig.LeftMembraneBracketSize * StretcherConfig.StepsPerMicrometer;
+		var rightBracketSize = StretcherConfig.RightMembraneBracketSize * StretcherConfig.StepsPerMicrometer;
+		
+		// the ratio at the left bracket of the membrane is 0, at the right bracket 1.
+		return (LeftArm + gap / 2 - leftBracketSize) / (RightArm + LeftArm + gap - leftBracketSize - rightBracketSize);
+	}
+	
+	/// <summary>
+	///     Calculates the current vertical position ratio of the membrane within the Y-axis limits.
+	/// </summary>
+	/// <remarks>
+	///     A ratio of 0.0 corresponds to <see cref="StretcherConfig.YMin"/>, and 1.0 corresponds to <see cref="StretcherConfig.YMax"/>.
+	/// </remarks>
+	/// <returns>
+	///     A normalized value (0.0 to 1.0) representing the membrane's vertical position.
+	/// </returns>
+	private float GetCurrentYRatio()
+	{
+		// the ratio at YMin is 0, at YMax is 1.
+		return (YAxis - StretcherConfig.YMin) / (float)(StretcherConfig.YMax - StretcherConfig.YMin);
+	}
 
 	/// <summary>
 	///     Sends a command to stop any ongoing movement of the device.
