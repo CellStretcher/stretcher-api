@@ -33,5 +33,10 @@ public enum MovementComponent
 	/// <summary>
 	///     The time parameter of the movement.
 	/// </summary>
-	Time
+	Time,
+	
+	/// <summary>
+	///     The device that the movement is being performed on.
+	/// </summary>
+	Device
 }

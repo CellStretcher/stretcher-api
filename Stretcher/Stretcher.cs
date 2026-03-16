@@ -28,6 +28,11 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	private readonly ISerialManager _serialManager = serialManager;
 
 	/// <summary>
+	///     A semaphore used to ensure that only one command.
+	/// </summary>
+	private readonly SemaphoreSlim _commandLock = new SemaphoreSlim(1, 1);
+
+	/// <summary>
 	///     Allows temporary override of the stretcher configuration.
 	/// </summary>
 	/// <remarks>
@@ -56,7 +61,8 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	public bool IsInitialized { get; private set; }
 
 	/// <summary>
-	///		Indicates whether the initial setup of the stretcher is complete. This includes initialization and mounting the membrane.
+	///		Indicates whether the initial setup of the stretcher is complete.
+	///		This includes initialization and mounting the membrane.
 	/// </summary>
 	/// <remarks>
 	///		If <c>true</c>, the gap between the arms (with membrane brackets) will be validated. If <c>false</c> not.
@@ -69,19 +75,9 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	public int StepsInHundredPercent { get; private set; }
 
 	/// <summary>
-	///     The position of the left arm.
+	///     The current motor positions.
 	/// </summary>
-	public int LeftArm { get; internal set; }
-
-	/// <summary>
-	///     The position of the right arm.
-	/// </summary>
-	public int RightArm { get; internal set; }
-
-	/// <summary>
-	///     The position of the Y-axis.
-	/// </summary>
-	public int YAxis { get; internal set; }
+	public MotorPositions MotorPositions { get; internal set; }
 
 	/// <summary>
 	///     A callback action that is invoked when errors occur.
@@ -92,6 +88,31 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     A callback action that is invoked when data updates occur.
 	/// </summary>
 	public Action? DataUpdateHandler { get; set; }
+	
+	/// <summary>
+	///     Attempts to acquire the command lock without waiting. Returns true if successful, false otherwise.
+	/// </summary>
+	/// <remarks>
+	///     If the lock is already held by another command, this method returns false immediately
+	///     without blocking. The command should not proceed if this returns false.
+	/// </remarks>
+	/// <returns>True if the lock was acquired, false if it is already in use.</returns>
+	private bool TryAcquireLock()
+	{
+		return _commandLock.Wait(0);
+	}
+
+	/// <summary>
+	///     Releases the command lock, allowing the next command to proceed.
+	/// </summary>
+	/// <remarks>
+	///     This method should only be called after a command lock has been successfully acquired.
+	///     It is called by the HandleResponse method when a response that completes a command is received.
+	/// </remarks>
+	private void ReleaseLock()
+	{
+		_commandLock.Release();
+	}
 	
 	/// <summary>
 	///     Connects to the device using the specified port name and baud rate.
@@ -130,21 +151,26 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
     }
 
 	/// <summary>
-	///     Sends a movement command to the device.
+	///     Moves the arms by the specified movement.
 	/// </summary>
 	/// <param name="movement">A <see cref="Movement" /> struct containing all movement parameters.</param>
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
-	public MovementResult SendMove(Movement movement)
+	public MovementResult Move(Movement movement)
     {
-        var res = ValidationManager.ValidateMove(RightArm, LeftArm, YAxis, movement, StretcherConfig, IsSetupComplete);
-		res.PlannedMovement = movement;
+	    if (!TryAcquireLock())
+	    {
+		    return MovementResult.Failure([(MovementComponent.Device, ValidationError.StretcherAlreadyInUse)]);
+	    }
 
-        if (res.Status is MovementResultStatus.Failure)
+	    var res = ValidationManager.ValidateMove(MotorPositions, movement, StretcherConfig, IsSetupComplete);
+	    res.PlannedMovement = movement;
+
+	    if (res.Status is MovementResultStatus.Failure)
         {
             if (!StretcherConfig.AutoCorrectInvalidMovements)
                 return res;
 
-            res = ValidationManager.CorrectMovement(RightArm, LeftArm, YAxis, movement, res, StretcherConfig);
+            res = ValidationManager.CorrectMovement(MotorPositions, movement, res, StretcherConfig);
             if (res.Status is MovementResultStatus.FailureDespiteCorrection or MovementResultStatus.CorrectionToNullMovement)
                 return res;
 
@@ -197,11 +223,11 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
         switch (controlMode)
         {
             case ControlMode.LeftArm:
-                return SendMove(new Movement(0, resolvedLeftX, 0, resolvedTime, isLinearMode));
+                return Move(new Movement(0, resolvedLeftX, 0, resolvedTime, isLinearMode));
             case ControlMode.RightArm:
-                return SendMove(new Movement(-resolvedLeftX, 0, 0, resolvedTime, isLinearMode));
+                return Move(new Movement(-resolvedLeftX, 0, 0, resolvedTime, isLinearMode));
             case ControlMode.BothArms:
-                return SendMove(new Movement(-resolvedLeftX, resolvedLeftX, 0, resolvedTime, isLinearMode));
+                return Move(new Movement(-resolvedLeftX, resolvedLeftX, 0, resolvedTime, isLinearMode));
             default:
                 return new MovementResult();
         }
@@ -242,7 +268,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
         var resolvedY = y.Resolve(StretcherConfig.YMax - StretcherConfig.YMin);
         var resolvedTime = time.Resolve(StretcherUtils.GetMaxSpeedTime(resolvedY, StretcherConfig), 
             StretcherUtils.GetMinSpeedTime(resolvedY, isLinearMode, StretcherConfig), StretcherConfig);
-        return SendMove(new Movement(0, 0, -resolvedY, resolvedTime, isLinearMode));
+        return Move(new Movement(0, 0, -resolvedY, resolvedTime, isLinearMode));
     }
 
 	/// <summary>
@@ -275,7 +301,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
         var resolvedStretchX = stretchX.Resolve(StepsInHundredPercent);
         var resolvedTime = time.Resolve(StretcherUtils.GetMaxSpeedTime(resolvedStretchX / 2, StretcherConfig), 
             StretcherUtils.GetMinSpeedTime(resolvedStretchX / 2, isLinearMode, StretcherConfig), StretcherConfig);
-        return SendMove(new Movement(resolvedStretchX / 2, resolvedStretchX / 2, 0, resolvedTime, isLinearMode));
+        return Move(new Movement(resolvedStretchX / 2, resolvedStretchX / 2, 0, resolvedTime, isLinearMode));
     }
 
 	/// <summary>
@@ -307,7 +333,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	        StretcherUtils.GetMinSpeedTime(Math.Min(leftArmStretchX, rightArmStretchX), isLinearMode, StretcherConfig),
 	        StretcherConfig);
 
-        return SendMove(new Movement(rightArmStretchX, leftArmStretchX, 0, resolvedTime, isLinearMode));
+        return Move(new Movement(rightArmStretchX, leftArmStretchX, 0, resolvedTime, isLinearMode));
     }
 
 	/// <summary>
@@ -389,7 +415,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 		
 		stretcher.OverrideStretcherConfig = config;
 		serialManager.Stretcher = stretcher;
-		serialManager.SetMotorPositions(RightArm, LeftArm, YAxis);
+		serialManager.SetMotorPositions(MotorPositions);
 		stretcher.SetHundredPercent();
 		
 		// calculate the required movement for each axis based on the target fractions and current ratios
@@ -432,7 +458,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 		OverrideStretcherConfig = config;
 		
 		// execute the movement on the real stretcher with the validated parameters from the simulation
-		var res = SendMove(
+		var res = Move(
 			new Movement(
 			res1.ExecutedMovement.RightX,
 			res1.ExecutedMovement.LeftX,
@@ -495,14 +521,16 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 		var rightBracketSize = StretcherConfig.RightMembraneBracketSize * StretcherConfig.StepsPerMicrometer;
 		
 		// the ratio at the left bracket of the membrane is 0, at the right bracket 1.
-		return (LeftArm + gap / 2 - leftBracketSize) / (RightArm + LeftArm + gap - leftBracketSize - rightBracketSize);
+		return (MotorPositions.LeftArmX + gap / 2 - leftBracketSize) 
+		       / (MotorPositions.RightArmX + MotorPositions.LeftArmX + gap - leftBracketSize - rightBracketSize);
 	}
 	
 	/// <summary>
 	///     Calculates the current vertical position ratio of the membrane within the Y-axis limits.
 	/// </summary>
 	/// <remarks>
-	///     A ratio of 0.0 corresponds to <see cref="StretcherConfig.YMin"/>, and 1.0 corresponds to <see cref="StretcherConfig.YMax"/>.
+	///     A ratio of 0.0 corresponds to <see cref="StretcherConfig.YMin"/>,
+	///		and 1.0 corresponds to <see cref="StretcherConfig.YMax"/>.
 	/// </remarks>
 	/// <returns>
 	///     A normalized value (0.0 to 1.0) representing the membrane's vertical position.
@@ -510,7 +538,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	private float GetCurrentYRatio()
 	{
 		// the ratio at YMin is 0, at YMax is 1.
-		return (YAxis - StretcherConfig.YMin) / (float)(StretcherConfig.YMax - StretcherConfig.YMin);
+		return (MotorPositions.Y - StretcherConfig.YMin) / (float)(StretcherConfig.YMax - StretcherConfig.YMin);
 	}
 
 	/// <summary>
@@ -545,9 +573,11 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	            Version = data[1..].Trim();
                 ApiLog.Log.Information("Device version: {0}", data[1..].Trim());
                 DataUpdateHandler?.Invoke();
+                ReleaseLock();
 
                 break;
             case 's':
+            case 'A':
             case 'R':
                 try
                 {
@@ -559,9 +589,11 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	                    IsInitialized = true;
                     
                     // The first value of motorPositions represents the right arm, second the left arm, third the Y-axis
-                    RightArm = int.Parse(motorPositions[0], CultureInfo.InvariantCulture);
-                    LeftArm = int.Parse(motorPositions[1], CultureInfo.InvariantCulture);
-                    YAxis = int.Parse(motorPositions[2], CultureInfo.InvariantCulture);
+                    var rightArm = int.Parse(motorPositions[0], CultureInfo.InvariantCulture);
+                    var leftArm = int.Parse(motorPositions[1], CultureInfo.InvariantCulture);
+                    var yAxis = int.Parse(motorPositions[2], CultureInfo.InvariantCulture);
+                    
+                    MotorPositions = new MotorPositions(rightArm, leftArm, yAxis);
 
                     DataUpdateHandler?.Invoke();
                 }
@@ -569,8 +601,13 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
                 {
                     ApiLog.Log.Fatal("Error parsing motor positions: {0}", data.Trim());
 
-                    ErrorHandler?.Invoke("The stretcher did not update its positions and must be re-initialized.");
-                }
+		            ErrorHandler?.Invoke("The stretcher did not update its positions and must be re-initialized.");
+	            }
+	            finally
+	            {
+		            if (data.ElementAt(0) is 's' or 'R')
+			            ReleaseLock();
+	            }
 
                 break;
             case 'E':
@@ -578,6 +615,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
                 ApiLog.Log.Fatal("The stretcher reported an error: {0}", data.Trim());
 
                 ErrorHandler?.Invoke("The stretcher reported an error and must be re-initialized.");
+                ReleaseLock();
                 break;
             }
         }
@@ -595,7 +633,8 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 		var leftBracketSize = StretcherConfig.LeftMembraneBracketSize * StretcherConfig.StepsPerMicrometer;
 		var rightBracketSize = StretcherConfig.RightMembraneBracketSize * StretcherConfig.StepsPerMicrometer;
 		
-		StepsInHundredPercent = (int)Math.Round(RightArm + LeftArm + gap - leftBracketSize - rightBracketSize);
+		StepsInHundredPercent = 
+			(int)Math.Round(MotorPositions.RightArmX + MotorPositions.LeftArmX + gap - leftBracketSize - rightBracketSize);
 	}
 
 	/// <summary>

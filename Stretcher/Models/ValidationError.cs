@@ -47,5 +47,11 @@ public enum ValidationError
 	/// <summary>
 	///		Indicates that the desired position cannot be reached due to a change in stretch since the position was saved.
 	/// </summary>
-	PositionNotReachable
+	PositionNotReachable,
+	
+	/// <summary>
+	///		Indicates that the stretcher is already executing a command
+	///		and cannot accept a new one until the current command is completed.
+	/// </summary>
+	StretcherAlreadyInUse
 }

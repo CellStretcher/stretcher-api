@@ -13,9 +13,9 @@ public static class ValidationTestData
     ///     Gets all test cases for movement validation.
     /// </summary>
     /// <returns>TheoryData containing typed test case parameters.</returns>
-    public static TheoryData<int, int, int, Movement, StretcherConfig, List<(MovementComponent, ValidationError)>, MovementResult, bool> GetTestCases()
+    public static TheoryData<MotorPositions, Movement, StretcherConfig, List<(MovementComponent, ValidationError)>, MovementResult, bool> GetTestCases()
     {
-        var data = new TheoryData<int, int, int, Movement, StretcherConfig, List<(MovementComponent, ValidationError)>, MovementResult, bool>();
+        var data = new TheoryData<MotorPositions, Movement, StretcherConfig, List<(MovementComponent, ValidationError)>, MovementResult, bool>();
         
         var baseConfig = new StretcherConfig()
         {
@@ -43,9 +43,7 @@ public static class ValidationTestData
 
         // No error: small movements within limits
         data.Add(
-            10000, // rightArm
-            10000, // leftArm
-            500,   // yAxis
+            new MotorPositions(10000, 10000, 500),
             new Movement(100, -100, 0, 1000), // small movement
             baseConfig,
             new List<(MovementComponent, ValidationError)>(),
@@ -61,9 +59,7 @@ public static class ValidationTestData
         // Right arm - MaxPositionExceeded
         List<(MovementComponent, ValidationError)> error = [(MovementComponent.RightArm, ValidationError.MaxPositionExceeded)];
         data.Add(
-            16000, // rightArm
-            10000, // leftArm
-            500,   // yAxis
+            new MotorPositions(16000, 10000, 500),
             new Movement(4000, 0, 0, 4000), // 16000 + 4000 = 20000 > 19750
             baseConfig,
             error,
@@ -79,9 +75,7 @@ public static class ValidationTestData
         // Right arm - MinPositionExceeded
         error = [(MovementComponent.RightArm, ValidationError.MinPositionExceeded)];
         data.Add(
-            300,   // rightArm
-            10000, // leftArm
-            500,   // yAxis
+            new MotorPositions(300, 10000, 500),
             new Movement(-100, 0, 0, 100), // 300 - 100 = 200 < 250
             baseConfig,
             error,
@@ -97,9 +91,7 @@ public static class ValidationTestData
         // Left arm - MaxPositionExceeded
         error = [(MovementComponent.LeftArm, ValidationError.MaxPositionExceeded)];
         data.Add(
-            10000, // rightArm
-            16000, // leftArm
-            500,   // yAxis
+            new MotorPositions(10000, 16000, 500),
             new Movement(0, 4000, 0, 4000), // 16000 + 4000 = 20000 > 19750
             baseConfig,
             error,
@@ -115,9 +107,7 @@ public static class ValidationTestData
         // Left arm - MinPositionExceeded
         error = [(MovementComponent.LeftArm, ValidationError.MinPositionExceeded)];
         data.Add(
-            10000, // rightArm
-            300,   // leftArm
-            500,   // yAxis
+            new MotorPositions(10000, 300, 500),
             new Movement(0, -100, 0, 100), // 300 - 100 = 200 < 250
             baseConfig,
             error,
@@ -133,9 +123,7 @@ public static class ValidationTestData
         // Y-axis - MaxPositionExceeded
         error = [(MovementComponent.YAxis, ValidationError.MaxPositionExceeded)];
         data.Add(
-            10000, // rightArm
-            10000, // leftArm
-            1600,  // yAxis
+            new MotorPositions(10000, 10000, 1600),
             new Movement(0, 0, 300, 300), // 1600 + 300 = 1900 > 1820
             baseConfig,
             error,
@@ -151,9 +139,7 @@ public static class ValidationTestData
         // Y-axis - MinPositionExceeded
         error = [(MovementComponent.YAxis, ValidationError.MinPositionExceeded)];
         data.Add(
-            10000, // rightArm
-            10000, // leftArm
-            100,   // yAxis
+            new MotorPositions(10000, 10000, 100),
             new Movement(0, 0, -100, 100), // 100 - 100 = 0 < 50
             baseConfig,
             error,
@@ -169,9 +155,7 @@ public static class ValidationTestData
         // BothArms - MinDistanceExceeded
         error = [(MovementComponent.BothArms, ValidationError.MinDistanceExceeded)];
         data.Add(
-            10000, // rightArm
-            10000, // leftArm
-            100,   // yAxis
+            new MotorPositions(10000, 10000, 100),
             new Movement(-9000, -9000, 0, 9000),
             baseConfig,
             error,
@@ -191,9 +175,7 @@ public static class ValidationTestData
             (MovementComponent.YAxis, ValidationError.MaxSpeedExceeded)
         ];
         data.Add(
-            10000, // rightArm
-            10000, // leftArm
-            800,   // yAxis
+            new MotorPositions(10000, 10000, 800),
             new Movement(400, 400, 400, 100), // time 100 is too short for 400 steps
             baseConfig,
             error,
@@ -213,9 +195,7 @@ public static class ValidationTestData
             (MovementComponent.YAxis, ValidationError.MinSpeedExceeded)
         ];
         data.Add(
-            10000, // rightArm
-            10000, // leftArm
-            800,   // yAxis
+            new MotorPositions(10000, 10000, 800),
             new Movement(400, 400, 400, 60000), // very large time triggers MinSpeedExceeded
             baseConfig,
             error,
@@ -231,9 +211,7 @@ public static class ValidationTestData
         // Time overflow -> time > baseConfig.FirmwareOverlowValue
         error = [(MovementComponent.Time, ValidationError.MaxTimeExceeded)];
         data.Add(
-            10000, // rightArm
-            10000, // leftArm
-            800,   // yAxis
+            new MotorPositions(10000, 10000, 800),
             new Movement(5000, 6000, 0, 80000), // very large time triggers MinSpeedExceeded
             baseConfig,
             error,
@@ -255,9 +233,7 @@ public static class ValidationTestData
         List<(MovementComponent, ValidationError)> newError = 
             [(MovementComponent.BothArms, ValidationError.ForbiddenAsymmetricCompletion)];
         data.Add(
-            19000, // rightArm
-            19000, // leftArm
-            800,   // yAxis
+            new MotorPositions(19000, 19000, 800),
             new Movement(-50, -18000, 0, 7000),
             baseConfig,
             error,
@@ -277,9 +253,7 @@ public static class ValidationTestData
             (MovementComponent.LeftArm, ValidationError.MaxSpeedExceeded)
         ];
         data.Add(
-            19001, // rightArm
-            19000, // leftArm
-            800,   // yAxis
+            new MotorPositions(19001, 19000, 800),
             new Movement(-50, -18000, 0, 7000),
             baseConfig with { AllowAsymmetricCompletion = true },
             error,
@@ -295,9 +269,7 @@ public static class ValidationTestData
         // ArmMounts - MinDistanceExceeded
         error = [(MovementComponent.ArmMounts, ValidationError.MinDistanceExceeded)];
         data.Add(
-            2000, // rightArm
-            2000, // leftArm
-            100,   // yAxis
+            new MotorPositions(2000, 2000, 100),
             new Movement(-1500, -1500, 0, 1500),
             baseConfig,
             error,

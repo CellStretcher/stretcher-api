@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using System.IO.Ports;
+using Stretcher.Models;
 using Stretcher.Utils;
 
 namespace Stretcher.Manager;
@@ -29,7 +30,7 @@ public class ValidationSerialManager : ISerialManager
     /// <remarks>
     ///     For this implementation, this flag can be manually set.
     /// </remarks>
-    public bool IsConnected => false;
+    public bool IsConnected { get; set; }
 
     /// <summary>
     ///     Processes a movement message and updates the motor positions accordingly.
@@ -51,9 +52,11 @@ public class ValidationSerialManager : ISerialManager
         try
         {
             var positions = message.Split(';');
-            Stretcher.RightArm += int.Parse(positions[2], CultureInfo.InvariantCulture);
-            Stretcher.LeftArm += int.Parse(positions[3], CultureInfo.InvariantCulture);
-            Stretcher.YAxis += int.Parse(positions[4], CultureInfo.InvariantCulture);
+            var rightArm = Stretcher.MotorPositions.RightArmX + int.Parse(positions[2], CultureInfo.InvariantCulture);
+            var leftArm = Stretcher.MotorPositions.LeftArmX + int.Parse(positions[3], CultureInfo.InvariantCulture);
+            var yAxis = Stretcher.MotorPositions.Y + int.Parse(positions[4], CultureInfo.InvariantCulture);
+            
+            SetMotorPositions(new MotorPositions(rightArm, leftArm, yAxis));
         }
         catch (Exception e)
         {
@@ -94,16 +97,12 @@ public class ValidationSerialManager : ISerialManager
     ///     This method allows tests to directly set the motor positions without going through
     ///     the message parsing logic. This is useful for setting up specific validation scenarios.
     /// </remarks>
-    /// <param name="rightArm">The position of the right arm in steps.</param>
-    /// <param name="leftArm">The position of the left arm in steps.</param>
-    /// <param name="yAxis">The position of the Y-axis in steps.</param>
-    public void SetMotorPositions(int rightArm, int leftArm, int yAxis)
+    /// <param name="motorPositions">The new motor positions</param>
+    public void SetMotorPositions(MotorPositions motorPositions)
     {
         if (Stretcher == null)
             return;
 
-        Stretcher.RightArm = rightArm;
-        Stretcher.LeftArm = leftArm;
-        Stretcher.YAxis = yAxis;
+        Stretcher.MotorPositions = motorPositions;
     }
 }
