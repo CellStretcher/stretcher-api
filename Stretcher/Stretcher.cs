@@ -28,6 +28,11 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	private readonly ISerialManager _serialManager = serialManager;
 
 	/// <summary>
+	///     A semaphore used to ensure that only one command.
+	/// </summary>
+	private readonly SemaphoreSlim _commandLock = new SemaphoreSlim(1, 1);
+
+	/// <summary>
 	///     Allows temporary override of the stretcher configuration.
 	/// </summary>
 	/// <remarks>
@@ -85,6 +90,31 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	public Action? DataUpdateHandler { get; set; }
 	
 	/// <summary>
+	///     Attempts to acquire the command lock without waiting. Returns true if successful, false otherwise.
+	/// </summary>
+	/// <remarks>
+	///     If the lock is already held by another command, this method returns false immediately
+	///     without blocking. The command should not proceed if this returns false.
+	/// </remarks>
+	/// <returns>True if the lock was acquired, false if it is already in use.</returns>
+	private bool TryAcquireLock()
+	{
+		return _commandLock.Wait(0);
+	}
+
+	/// <summary>
+	///     Releases the command lock, allowing the next command to proceed.
+	/// </summary>
+	/// <remarks>
+	///     This method should only be called after a command lock has been successfully acquired.
+	///     It is called by the HandleResponse method when a response that completes a command is received.
+	/// </remarks>
+	private void ReleaseLock()
+	{
+		_commandLock.Release();
+	}
+	
+	/// <summary>
 	///     Connects to the device using the specified port name and baud rate.
 	/// </summary>
 	/// <param name="portName">The name of the serial port to connect to.</param>
@@ -121,16 +151,21 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
     }
 
 	/// <summary>
-	///     Sends a movement command to the device.
+	///     Moves the arms by the specified movement.
 	/// </summary>
 	/// <param name="movement">A <see cref="Movement" /> struct containing all movement parameters.</param>
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
-	public MovementResult SendMove(Movement movement)
+	public MovementResult Move(Movement movement)
     {
-        var res = ValidationManager.ValidateMove(MotorPositions, movement, StretcherConfig, IsSetupComplete);
-		res.PlannedMovement = movement;
+	    if (!TryAcquireLock())
+	    {
+		    return MovementResult.Failure([(MovementComponent.Device, ValidationError.StretcherAlreadyInUse)]);
+	    }
 
-        if (res.Status is MovementResultStatus.Failure)
+	    var res = ValidationManager.ValidateMove(MotorPositions, movement, StretcherConfig, IsSetupComplete);
+	    res.PlannedMovement = movement;
+
+	    if (res.Status is MovementResultStatus.Failure)
         {
             if (!StretcherConfig.AutoCorrectInvalidMovements)
                 return res;
@@ -188,11 +223,11 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
         switch (controlMode)
         {
             case ControlMode.LeftArm:
-                return SendMove(new Movement(0, resolvedLeftX, 0, resolvedTime, isLinearMode));
+                return Move(new Movement(0, resolvedLeftX, 0, resolvedTime, isLinearMode));
             case ControlMode.RightArm:
-                return SendMove(new Movement(-resolvedLeftX, 0, 0, resolvedTime, isLinearMode));
+                return Move(new Movement(-resolvedLeftX, 0, 0, resolvedTime, isLinearMode));
             case ControlMode.BothArms:
-                return SendMove(new Movement(-resolvedLeftX, resolvedLeftX, 0, resolvedTime, isLinearMode));
+                return Move(new Movement(-resolvedLeftX, resolvedLeftX, 0, resolvedTime, isLinearMode));
             default:
                 return new MovementResult();
         }
@@ -233,7 +268,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
         var resolvedY = y.Resolve(StretcherConfig.YMax - StretcherConfig.YMin);
         var resolvedTime = time.Resolve(StretcherUtils.GetMaxSpeedTime(resolvedY, StretcherConfig), 
             StretcherUtils.GetMinSpeedTime(resolvedY, isLinearMode, StretcherConfig), StretcherConfig);
-        return SendMove(new Movement(0, 0, -resolvedY, resolvedTime, isLinearMode));
+        return Move(new Movement(0, 0, -resolvedY, resolvedTime, isLinearMode));
     }
 
 	/// <summary>
@@ -266,7 +301,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
         var resolvedStretchX = stretchX.Resolve(StepsInHundredPercent);
         var resolvedTime = time.Resolve(StretcherUtils.GetMaxSpeedTime(resolvedStretchX / 2, StretcherConfig), 
             StretcherUtils.GetMinSpeedTime(resolvedStretchX / 2, isLinearMode, StretcherConfig), StretcherConfig);
-        return SendMove(new Movement(resolvedStretchX / 2, resolvedStretchX / 2, 0, resolvedTime, isLinearMode));
+        return Move(new Movement(resolvedStretchX / 2, resolvedStretchX / 2, 0, resolvedTime, isLinearMode));
     }
 
 	/// <summary>
@@ -298,7 +333,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	        StretcherUtils.GetMinSpeedTime(Math.Min(leftArmStretchX, rightArmStretchX), isLinearMode, StretcherConfig),
 	        StretcherConfig);
 
-        return SendMove(new Movement(rightArmStretchX, leftArmStretchX, 0, resolvedTime, isLinearMode));
+        return Move(new Movement(rightArmStretchX, leftArmStretchX, 0, resolvedTime, isLinearMode));
     }
 
 	/// <summary>
@@ -423,7 +458,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 		OverrideStretcherConfig = config;
 		
 		// execute the movement on the real stretcher with the validated parameters from the simulation
-		var res = SendMove(
+		var res = Move(
 			new Movement(
 			res1.ExecutedMovement.RightX,
 			res1.ExecutedMovement.LeftX,
@@ -538,9 +573,11 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	            Version = data[1..].Trim();
                 ApiLog.Log.Information("Device version: {0}", data[1..].Trim());
                 DataUpdateHandler?.Invoke();
+                ReleaseLock();
 
                 break;
             case 's':
+            case 'A':
             case 'R':
                 try
                 {
@@ -564,8 +601,13 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
                 {
                     ApiLog.Log.Fatal("Error parsing motor positions: {0}", data.Trim());
 
-                    ErrorHandler?.Invoke("The stretcher did not update its positions and must be re-initialized.");
-                }
+		            ErrorHandler?.Invoke("The stretcher did not update its positions and must be re-initialized.");
+	            }
+	            finally
+	            {
+		            if (data.ElementAt(0) is 's' or 'R')
+			            ReleaseLock();
+	            }
 
                 break;
             case 'E':
@@ -573,6 +615,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
                 ApiLog.Log.Fatal("The stretcher reported an error: {0}", data.Trim());
 
                 ErrorHandler?.Invoke("The stretcher reported an error and must be re-initialized.");
+                ReleaseLock();
                 break;
             }
         }
