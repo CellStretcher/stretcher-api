@@ -28,9 +28,14 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	private readonly ISerialManager _serialManager = serialManager;
 
 	/// <summary>
-	///     A semaphore used to ensure that only one command.
+	///     Flag indicating whether a Move() command is currently being processed.
 	/// </summary>
-	private readonly SemaphoreSlim _commandLock = new SemaphoreSlim(1, 1);
+	private bool _isMoveInProgress;
+
+	/// <summary>
+	///     Lock object used to synchronize access to _isMoveInProgress to prevent race conditions.
+	/// </summary>
+	private readonly Lock _lockObject = new();
 
 	/// <summary>
 	///     Allows temporary override of the stretcher configuration.
@@ -90,28 +95,40 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	public Action? DataUpdateHandler { get; set; }
 	
 	/// <summary>
-	///     Attempts to acquire the command lock without waiting. Returns true if successful, false otherwise.
+	///     Attempts to acquire the command lock for a Move() operation.
+	///     Returns true if no movement is currently in progress, false otherwise.
 	/// </summary>
 	/// <remarks>
-	///     If the lock is already held by another command, this method returns false immediately
-	///     without blocking. The command should not proceed if this returns false.
+	///     If a movement is already in progress, this method returns false immediately.
+	///     The command should not proceed if this returns false.
 	/// </remarks>
-	/// <returns>True if the lock was acquired, false if it is already in use.</returns>
+	/// <returns>True if the lock was acquired, false if a movement is already in progress.</returns>
 	private bool TryAcquireLock()
 	{
-		return _commandLock.Wait(0);
+		lock (_lockObject)
+		{
+			if (_isMoveInProgress)
+				return false;
+
+			_isMoveInProgress = true;
+		}
+		return true;
 	}
 
 	/// <summary>
-	///     Releases the command lock, allowing the next command to proceed.
+	///     Releases the command lock, allowing the next Move() command to proceed.
 	/// </summary>
 	/// <remarks>
-	///     This method should only be called after a command lock has been successfully acquired.
-	///     It is called by the HandleResponse method when a response that completes a command is received.
+	///     This method is called by HandleResponse when a 'R' response is received
+	///     indicating that the current movement command has completed.
 	/// </remarks>
 	private void ReleaseLock()
 	{
-		_commandLock.Release();
+		lock (_lockObject)
+		{
+			if (_isMoveInProgress)
+				_isMoveInProgress = false;
+		}
 	}
 	
 	/// <summary>
@@ -168,11 +185,17 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	    if (res.Status is MovementResultStatus.Failure)
         {
             if (!StretcherConfig.AutoCorrectInvalidMovements)
+            {
+                ReleaseLock();
                 return res;
+            }
 
             res = ValidationManager.CorrectMovement(MotorPositions, movement, res, StretcherConfig);
             if (res.Status is MovementResultStatus.FailureDespiteCorrection or MovementResultStatus.CorrectionToNullMovement)
+            {
+                ReleaseLock();
                 return res;
+            }
 
             movement = res.ExecutedMovement;
         }
@@ -573,7 +596,6 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	            Version = data[1..].Trim();
                 ApiLog.Log.Information("Device version: {0}", data[1..].Trim());
                 DataUpdateHandler?.Invoke();
-                ReleaseLock();
 
                 break;
             case 's':
@@ -605,7 +627,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	            }
 	            finally
 	            {
-		            if (data.ElementAt(0) is 's' or 'R')
+		            if (data.ElementAt(0) is 'R')
 			            ReleaseLock();
 	            }
 
