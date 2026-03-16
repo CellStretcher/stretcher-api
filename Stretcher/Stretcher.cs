@@ -56,7 +56,8 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	public bool IsInitialized { get; private set; }
 
 	/// <summary>
-	///		Indicates whether the initial setup of the stretcher is complete. This includes initialization and mounting the membrane.
+	///		Indicates whether the initial setup of the stretcher is complete.
+	///		This includes initialization and mounting the membrane.
 	/// </summary>
 	/// <remarks>
 	///		If <c>true</c>, the gap between the arms (with membrane brackets) will be validated. If <c>false</c> not.
@@ -69,19 +70,9 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	public int StepsInHundredPercent { get; private set; }
 
 	/// <summary>
-	///     The position of the left arm.
+	///     The current motor positions.
 	/// </summary>
-	public int LeftArm { get; internal set; }
-
-	/// <summary>
-	///     The position of the right arm.
-	/// </summary>
-	public int RightArm { get; internal set; }
-
-	/// <summary>
-	///     The position of the Y-axis.
-	/// </summary>
-	public int YAxis { get; internal set; }
+	public MotorPositions MotorPositions { get; internal set; }
 
 	/// <summary>
 	///     A callback action that is invoked when errors occur.
@@ -136,7 +127,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
 	public MovementResult SendMove(Movement movement)
     {
-        var res = ValidationManager.ValidateMove(RightArm, LeftArm, YAxis, movement, StretcherConfig, IsSetupComplete);
+        var res = ValidationManager.ValidateMove(MotorPositions, movement, StretcherConfig, IsSetupComplete);
 		res.PlannedMovement = movement;
 
         if (res.Status is MovementResultStatus.Failure)
@@ -144,7 +135,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
             if (!StretcherConfig.AutoCorrectInvalidMovements)
                 return res;
 
-            res = ValidationManager.CorrectMovement(RightArm, LeftArm, YAxis, movement, res, StretcherConfig);
+            res = ValidationManager.CorrectMovement(MotorPositions, movement, res, StretcherConfig);
             if (res.Status is MovementResultStatus.FailureDespiteCorrection or MovementResultStatus.CorrectionToNullMovement)
                 return res;
 
@@ -389,7 +380,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 		
 		stretcher.OverrideStretcherConfig = config;
 		serialManager.Stretcher = stretcher;
-		serialManager.SetMotorPositions(RightArm, LeftArm, YAxis);
+		serialManager.SetMotorPositions(MotorPositions);
 		stretcher.SetHundredPercent();
 		
 		// calculate the required movement for each axis based on the target fractions and current ratios
@@ -495,14 +486,16 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 		var rightBracketSize = StretcherConfig.RightMembraneBracketSize * StretcherConfig.StepsPerMicrometer;
 		
 		// the ratio at the left bracket of the membrane is 0, at the right bracket 1.
-		return (LeftArm + gap / 2 - leftBracketSize) / (RightArm + LeftArm + gap - leftBracketSize - rightBracketSize);
+		return (MotorPositions.LeftArmX + gap / 2 - leftBracketSize) 
+		       / (MotorPositions.RightArmX + MotorPositions.LeftArmX + gap - leftBracketSize - rightBracketSize);
 	}
 	
 	/// <summary>
 	///     Calculates the current vertical position ratio of the membrane within the Y-axis limits.
 	/// </summary>
 	/// <remarks>
-	///     A ratio of 0.0 corresponds to <see cref="StretcherConfig.YMin"/>, and 1.0 corresponds to <see cref="StretcherConfig.YMax"/>.
+	///     A ratio of 0.0 corresponds to <see cref="StretcherConfig.YMin"/>,
+	///		and 1.0 corresponds to <see cref="StretcherConfig.YMax"/>.
 	/// </remarks>
 	/// <returns>
 	///     A normalized value (0.0 to 1.0) representing the membrane's vertical position.
@@ -510,7 +503,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	private float GetCurrentYRatio()
 	{
 		// the ratio at YMin is 0, at YMax is 1.
-		return (YAxis - StretcherConfig.YMin) / (float)(StretcherConfig.YMax - StretcherConfig.YMin);
+		return (MotorPositions.Y - StretcherConfig.YMin) / (float)(StretcherConfig.YMax - StretcherConfig.YMin);
 	}
 
 	/// <summary>
@@ -559,9 +552,11 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	                    IsInitialized = true;
                     
                     // The first value of motorPositions represents the right arm, second the left arm, third the Y-axis
-                    RightArm = int.Parse(motorPositions[0], CultureInfo.InvariantCulture);
-                    LeftArm = int.Parse(motorPositions[1], CultureInfo.InvariantCulture);
-                    YAxis = int.Parse(motorPositions[2], CultureInfo.InvariantCulture);
+                    var rightArm = int.Parse(motorPositions[0], CultureInfo.InvariantCulture);
+                    var leftArm = int.Parse(motorPositions[1], CultureInfo.InvariantCulture);
+                    var yAxis = int.Parse(motorPositions[2], CultureInfo.InvariantCulture);
+                    
+                    MotorPositions = new MotorPositions(rightArm, leftArm, yAxis);
 
                     DataUpdateHandler?.Invoke();
                 }
@@ -595,7 +590,8 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 		var leftBracketSize = StretcherConfig.LeftMembraneBracketSize * StretcherConfig.StepsPerMicrometer;
 		var rightBracketSize = StretcherConfig.RightMembraneBracketSize * StretcherConfig.StepsPerMicrometer;
 		
-		StepsInHundredPercent = (int)Math.Round(RightArm + LeftArm + gap - leftBracketSize - rightBracketSize);
+		StepsInHundredPercent = 
+			(int)Math.Round(MotorPositions.RightArmX + MotorPositions.LeftArmX + gap - leftBracketSize - rightBracketSize);
 	}
 
 	/// <summary>

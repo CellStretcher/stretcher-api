@@ -14,17 +14,13 @@ public static class ValidationManager
     ///     Validates a movement command against position limits, time constraints, and speed limitations.
     ///     Performs all validations and collects all validation errors found.
     /// </summary>
-    /// <param name="rightArm">The current position of the right arm.</param>
-    /// <param name="leftArm">The current position of the left arm.</param>
-    /// <param name="yAxis">The current position of the Y-axis.</param>
+    /// <param name="motorPositions">The current motor positions.</param>
     /// <param name="movement">The <see cref="Movement" /> struct containing all movement parameters.</param>
     /// <param name="config">The stretcher configuration containing limit values.</param>
     /// <param name="isSetupComplete">Indicates whether the stretcher setup is complete and the membrane is mounted</param>
     /// <returns>A ValidationResult indicating success or containing a list of all errors encountered.</returns>
     public static MovementResult ValidateMove(
-        int rightArm,
-        int leftArm,
-        int yAxis,
+        MotorPositions motorPositions,
         Movement movement,
         StretcherConfig config,
         bool isSetupComplete = true
@@ -33,30 +29,30 @@ public static class ValidationManager
         var errors = new List<(MovementComponent Component, ValidationError Error)>();
 
         // Validate right arm position limits
-        if (rightArm + movement.RightX < config.RightArmXMin)
+        if (motorPositions.RightArmX + movement.RightX < config.RightArmXMin)
             errors.Add((MovementComponent.RightArm, ValidationError.MinPositionExceeded));
 
-        if (rightArm + movement.RightX > config.RightArmXMax)
+        if (motorPositions.RightArmX + movement.RightX > config.RightArmXMax)
             errors.Add((MovementComponent.RightArm, ValidationError.MaxPositionExceeded));
 
         // Validate left arm position limits
-        if (leftArm + movement.LeftX < config.LeftArmXMin)
+        if (motorPositions.LeftArmX + movement.LeftX < config.LeftArmXMin)
             errors.Add((MovementComponent.LeftArm, ValidationError.MinPositionExceeded));
 
-        if (leftArm + movement.LeftX > config.LeftArmXMax)
+        if (motorPositions.LeftArmX + movement.LeftX > config.LeftArmXMax)
             errors.Add((MovementComponent.LeftArm, ValidationError.MaxPositionExceeded));
 
         // Validate Y-axis position limits
-        if (yAxis + movement.Y < config.YMin)
+        if (motorPositions.Y + movement.Y < config.YMin)
             errors.Add((MovementComponent.YAxis, ValidationError.MinPositionExceeded));
 
-        if (yAxis + movement.Y > config.YMax)
+        if (motorPositions.Y + movement.Y > config.YMax)
             errors.Add((MovementComponent.YAxis, ValidationError.MaxPositionExceeded));
 
         // Validate gap between arms to prevent collision
         if (isSetupComplete)
         {
-            var actualGap = rightArm + movement.RightX + leftArm + movement.LeftX +
+            var actualGap = motorPositions.RightArmX + movement.RightX + motorPositions.LeftArmX + movement.LeftX +
                             config.GapBetweenArmsRange * config.StepsPerMicrometer;
             var minGap = (config.LeftMembraneBracketSize + config.RightMembraneBracketSize + config.GapThreshold) *
                          config.StepsPerMicrometer;
@@ -65,7 +61,7 @@ public static class ValidationManager
         }
         
         // Validate gap between arm mounts to prevent collision
-        if (rightArm + movement.RightX + leftArm + movement.LeftX < config.MinDistanceBetweenArmMounts)
+        if (motorPositions.RightArmX + movement.RightX + motorPositions.LeftArmX + movement.LeftX < config.MinDistanceBetweenArmMounts)
             errors.Add((MovementComponent.ArmMounts, ValidationError.MinDistanceExceeded));
 
         // Validate overall time parameter
@@ -109,9 +105,7 @@ public static class ValidationManager
     ///     If the movement contains conflicting errors (MaxSpeedExceeded and MinSpeedExceeded)
     ///     and asymmetric completion is not allowed, the correction will fail.
     /// </remarks>
-    /// <param name="rightArm">The current position of the right arm.</param>
-    /// <param name="leftArm">The current position of the left arm.</param>
-    /// <param name="yAxis">The current position of the Y-axis.</param>
+    /// <param name="motorPositions">The current motor positions.</param>
     /// <param name="movement">The <see cref="Movement" /> struct containing the original movement parameters.</param>
     /// <param name="result">The <see cref="MovementResult" /> containing validation errors to be corrected.</param>
     /// <param name="config">The stretcher configuration containing limit values.</param>
@@ -120,14 +114,12 @@ public static class ValidationManager
     ///     impossible.
     /// </returns>
     public static MovementResult CorrectMovement(
-        int rightArm,
-        int leftArm,
-        int yAxis,
+        MotorPositions motorPositions,
         Movement movement,
         MovementResult result,
         StretcherConfig config)
     {
-        var scaleFactors = GetScaleFactors(rightArm, leftArm, yAxis, movement, result, config);
+        var scaleFactors = GetScaleFactors(motorPositions, movement, result, config);
         var scaledMovement = ScaleMovement(movement, scaleFactors.Min());
 
         var errors = result.Errors
@@ -142,7 +134,7 @@ public static class ValidationManager
             scaledMovement.Time = StretcherUtils.GetMaxSpeedTime(max, config);
         }
         
-        var newErrors = ValidateMove(rightArm, leftArm, yAxis, scaledMovement, config)
+        var newErrors = ValidateMove(motorPositions, scaledMovement, config)
             .Errors
             .Select(e => e.Error)
             .ToList();
@@ -157,7 +149,7 @@ public static class ValidationManager
             
             scaledMovement.Time = StretcherUtils.GetMinSpeedTime(min, movement.IsLinearMode, config);
             
-            newErrors = ValidateMove(rightArm, leftArm, yAxis, scaledMovement, config)
+            newErrors = ValidateMove(motorPositions, scaledMovement, config)
                 .Errors
                 .Select(e => e.Error)
                 .ToList();
@@ -187,17 +179,13 @@ public static class ValidationManager
     ///     The method analyzes position limit violations, range violations, and time violations
     ///     to compute appropriate scaling factors. The most restricting factor should be used for the final correction.
     /// </remarks>
-    /// <param name="rightArm">The current position of the right arm.</param>
-    /// <param name="leftArm">The current position of the left arm.</param>
-    /// <param name="yAxis">The current position of the Y-axis.</param>
+    /// <param name="motorPositions">The current motor positions.</param>
     /// <param name="movement">The <see cref="Movement" /> struct containing movement parameters.</param>
     /// <param name="result">The <see cref="MovementResult" /> containing validation errors.</param>
     /// <param name="config">The stretcher configuration containing limit values.</param>
     /// <returns>A list of scale factors between 0 and 1 for correcting the movement.</returns>
     private static List<float> GetScaleFactors(
-        int rightArm,
-        int leftArm,
-        int yAxis,
+        MotorPositions motorPositions,
         Movement movement,
         MovementResult result,
         StretcherConfig config)
@@ -209,9 +197,9 @@ public static class ValidationManager
             {
                 var (position, movementValue) = error.Component switch
                 {
-                    MovementComponent.RightArm => (rightArm + movement.RightX, movement.RightX),
-                    MovementComponent.LeftArm => (leftArm + movement.LeftX, movement.LeftX),
-                    MovementComponent.YAxis => (yAxis + movement.Y, movement.Y),
+                    MovementComponent.RightArm => (motorPositions.RightArmX + movement.RightX, movement.RightX),
+                    MovementComponent.LeftArm => (motorPositions.LeftArmX + movement.LeftX, movement.LeftX),
+                    MovementComponent.YAxis => (motorPositions.Y + movement.Y, movement.Y),
                     _ => (0, 0)
                 };
 
@@ -234,7 +222,7 @@ public static class ValidationManager
 
             if (error is (MovementComponent.BothArms, ValidationError.MinDistanceExceeded))
             {
-                var actualGap = rightArm + movement.RightX + leftArm + movement.LeftX +
+                var actualGap = motorPositions.RightArmX + movement.RightX + motorPositions.LeftArmX + movement.LeftX +
                                 config.GapBetweenArmsRange * config.StepsPerMicrometer;
                 var minGap = (config.LeftMembraneBracketSize + config.RightMembraneBracketSize + config.GapThreshold) *
                              config.StepsPerMicrometer;
@@ -248,7 +236,7 @@ public static class ValidationManager
             
             if (error is (MovementComponent.ArmMounts, ValidationError.MinDistanceExceeded))
             {
-                var actualDistance = rightArm + movement.RightX + leftArm + movement.LeftX;
+                var actualDistance = motorPositions.RightArmX + movement.RightX + motorPositions.LeftArmX + movement.LeftX;
                 var totalMovement = movement.RightX + movement.LeftX;
 
                 if (totalMovement == 0)
