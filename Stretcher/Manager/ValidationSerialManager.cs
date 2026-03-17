@@ -63,6 +63,8 @@ public class ValidationSerialManager : ISerialManager
             ApiLog.Log.Error("ValidationSerialManager: Unexpected message: {Message}. Error: {Error}",
                 message, e.Message);
         }
+
+        Stretcher.IsMoveInProgress = false;
     }
 
     /// <summary>

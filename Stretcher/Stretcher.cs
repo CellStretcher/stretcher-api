@@ -30,7 +30,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <summary>
 	///     Flag indicating whether a Move() command is currently being processed.
 	/// </summary>
-	private bool _isMoveInProgress;
+	internal bool IsMoveInProgress;
 
 	/// <summary>
 	///     Lock object used to synchronize access to _isMoveInProgress to prevent race conditions.
@@ -107,10 +107,10 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	{
 		lock (_lockObject)
 		{
-			if (_isMoveInProgress)
+			if (IsMoveInProgress)
 				return false;
 
-			_isMoveInProgress = true;
+			IsMoveInProgress = true;
 		}
 		return true;
 	}
@@ -126,8 +126,8 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	{
 		lock (_lockObject)
 		{
-			if (_isMoveInProgress)
-				_isMoveInProgress = false;
+			if (IsMoveInProgress)
+				IsMoveInProgress = false;
 		}
 	}
 	
