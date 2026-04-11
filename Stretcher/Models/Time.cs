@@ -3,7 +3,7 @@
 /// <summary>
 ///     Represents a movement duration that can be specified either as absolute milliseconds or as a percentage.
 /// </summary>
-public class Time
+public struct Time
 {
     private readonly int? _milliseconds;
     private readonly float? _speedPercent;
