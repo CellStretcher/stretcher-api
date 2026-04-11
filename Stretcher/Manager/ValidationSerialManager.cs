@@ -1,5 +1,4 @@
 ﻿using System.Globalization;
-using System.IO.Ports;
 using Stretcher.Models;
 using Stretcher.Utils;
 
@@ -55,16 +54,15 @@ public class ValidationSerialManager : ISerialManager
             var rightArm = Stretcher.MotorPositions.RightArmX + int.Parse(positions[2], CultureInfo.InvariantCulture);
             var leftArm = Stretcher.MotorPositions.LeftArmX + int.Parse(positions[3], CultureInfo.InvariantCulture);
             var yAxis = Stretcher.MotorPositions.Y + int.Parse(positions[4], CultureInfo.InvariantCulture);
-            
-            SetMotorPositions(new MotorPositions(rightArm, leftArm, yAxis));
+
+            var newPositions = new MotorPositions(rightArm, leftArm, yAxis);
+            Stretcher.HandleResponse('R', newPositions, string.Empty);
         }
         catch (Exception e)
         {
             ApiLog.Log.Error("ValidationSerialManager: Unexpected message: {Message}. Error: {Error}",
                 message, e.Message);
         }
-
-        Stretcher.IsMoveInProgress = false;
     }
 
     /// <summary>
@@ -83,28 +81,12 @@ public class ValidationSerialManager : ISerialManager
     /// </summary>
     /// <remarks>
     ///     This method is provided for compatibility with the <see cref="ISerialManager" /> interface
-    ///     but does nothing in the test implementation since no actual serial port communication occurs.
+    ///     but does nothing in the this implementation since no actual serial port communication occurs.
     /// </remarks>
     /// <param name="portName">The name of the serial port (ignored in test implementation).</param>
-    /// <param name="callback">The callback handler for serial data reception (not used in test implementation).</param>
+    /// <param name="updateCallback">The callback handler for serial data reception.</param>
     /// <param name="baudRate">The baud rate for the connection (ignored in test implementation, default: 115200).</param>
-    public void Connect(string portName, SerialDataReceivedEventHandler callback, int baudRate = 115200)
+    public void Connect(string portName, Action<char, MotorPositions, string> updateCallback, int baudRate = 115200)
     {
-    }
-
-    /// <summary>
-    ///     Manually sets the motor positions for testing or validation purposes.
-    /// </summary>
-    /// <remarks>
-    ///     This method allows tests to directly set the motor positions without going through
-    ///     the message parsing logic. This is useful for setting up specific validation scenarios.
-    /// </remarks>
-    /// <param name="motorPositions">The new motor positions</param>
-    public void SetMotorPositions(MotorPositions motorPositions)
-    {
-        if (Stretcher == null)
-            return;
-
-        Stretcher.MotorPositions = motorPositions;
     }
 }

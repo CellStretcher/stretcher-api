@@ -1,4 +1,4 @@
-﻿using System.IO.Ports;
+﻿using Stretcher.Models;
 
 namespace Stretcher.Manager;
 
@@ -31,7 +31,10 @@ public interface ISerialManager
     ///     Establishes a serial connection with the specified port name and baud rate.
     /// </summary>
     /// <param name="portName">The name of the serial port to connect to.</param>
-    /// <param name="callback">The callback which will be invoked on the data received event.</param>
+    /// <param name="updateCallback">
+    ///     Callback invoked when a response was parsed.
+    ///     Parameters: response type, new motor positions, version string.
+    /// </param>
     /// <param name="baudRate">The baud rate for the connection. Default is 115200.</param>
-    internal void Connect(string portName, SerialDataReceivedEventHandler callback, int baudRate = 115200);
+    internal void Connect(string portName, Action<char, MotorPositions, string> updateCallback, int baudRate = 115200);
 }

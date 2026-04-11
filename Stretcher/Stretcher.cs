@@ -1,6 +1,4 @@
-﻿using System.Globalization;
-using System.IO.Ports;
-using Stretcher.Manager;
+﻿using Stretcher.Manager;
 using Stretcher.Models;
 using Stretcher.Utils;
 
@@ -30,7 +28,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <summary>
 	///     Flag indicating whether a Move() command is currently being processed.
 	/// </summary>
-	internal bool IsMoveInProgress;
+	public bool IsMoveInProgress { get; private set; }
 
 	/// <summary>
 	///     Lock object used to synchronize access to _isMoveInProgress to prevent race conditions.
@@ -119,14 +117,13 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     Releases the command lock, allowing the next Move() command to proceed.
 	/// </summary>
 	/// <remarks>
-	///     This method is called by HandleResponse when a 'R' response is received
+	///     This method is called by HandleResponse when a 'R' or 'E' response is received
 	///     indicating that the current movement command has completed.
 	/// </remarks>
 	private void ReleaseLock()
 	{
 		lock (_lockObject)
 		{
-			if (IsMoveInProgress)
 				IsMoveInProgress = false;
 		}
 	}
@@ -438,7 +435,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 		
 		stretcher.OverrideStretcherConfig = config;
 		serialManager.Stretcher = stretcher;
-		serialManager.SetMotorPositions(MotorPositions);
+		stretcher.MotorPositions = MotorPositions;
 		stretcher.SetHundredPercent();
 		
 		// calculate the required movement for each axis based on the target fractions and current ratios
@@ -574,74 +571,37 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
     }
 
 	/// <summary>
-	///     Handles the response received from the serial port.
+	///     Handles the parsed response received by the serial port.
 	/// </summary>
-	/// <param name="sender">The source of the event, typically the serial port.</param>
-	/// <param name="e">The event arguments containing data about the received serial data.</param>
-	private void HandleResponse(object sender, SerialDataReceivedEventArgs e)
-    {
-        var data = ((SerialPort)sender).ReadTo("\u0003");
+	/// <param name="responseType">The response type indicator (e.g., v, s, A, R, E).</param>
+	/// <param name="newPositions">The parsed motor positions from the response.</param>
+	/// <param name="version">The received stretcher version.</param>
+	internal void HandleResponse(char responseType, MotorPositions newPositions, string version)
+	{
+		switch (responseType)
+		{
+			case 'v':
+				Version = version;
+				DataUpdateHandler?.Invoke();
+				break;
+			case 's':
+			case 'A':
+			case 'R':
+				if (!IsInitialized)
+					IsInitialized = true;
 
-        if (string.IsNullOrWhiteSpace(data))
-            return;
+				MotorPositions = newPositions;
+				if (responseType is 'R')
+					DataUpdateHandler?.Invoke();
+				break;
+			case 'E':
+				ErrorHandler?.Invoke("The stretcher reported an error and must be re-initialized.");
+				break;
+		}
 
-        if (data.StartsWith('\u0002'))
-            data = data[1..];
-
-        ApiLog.Log.Debug("Received data from device: {0}", data.Trim());
-
-        switch (data.ElementAt(0))
-        {
-            case 'v':
-	            Version = data[1..].Trim();
-                ApiLog.Log.Information("Device version: {0}", data[1..].Trim());
-                DataUpdateHandler?.Invoke();
-
-                break;
-            case 's':
-            case 'A':
-            case 'R':
-                try
-                {
-                    var motorPositions = data[1..].Trim().Split(';');
-                    if (motorPositions.Length < 3)
-                        throw new IOException("Invalid motor positions format.");
-					
-                    if (!IsInitialized)
-	                    IsInitialized = true;
-                    
-                    // The first value of motorPositions represents the right arm, second the left arm, third the Y-axis
-                    var rightArm = int.Parse(motorPositions[0], CultureInfo.InvariantCulture);
-                    var leftArm = int.Parse(motorPositions[1], CultureInfo.InvariantCulture);
-                    var yAxis = int.Parse(motorPositions[2], CultureInfo.InvariantCulture);
-                    
-                    MotorPositions = new MotorPositions(rightArm, leftArm, yAxis);
-
-                    DataUpdateHandler?.Invoke();
-                }
-                catch (Exception)
-                {
-                    ApiLog.Log.Fatal("Error parsing motor positions: {0}", data.Trim());
-
-		            ErrorHandler?.Invoke("The stretcher did not update its positions and must be re-initialized.");
-	            }
-	            finally
-	            {
-		            if (data.ElementAt(0) is 'R')
-			            ReleaseLock();
-	            }
-
-                break;
-            case 'E':
-            {
-                ApiLog.Log.Fatal("The stretcher reported an error: {0}", data.Trim());
-
-                ErrorHandler?.Invoke("The stretcher reported an error and must be re-initialized.");
-                ReleaseLock();
-                break;
-            }
-        }
-    }
+		if (responseType is 'R' or 'E')
+			ReleaseLock();
+	}
 
 	/// <summary>
 	///     Calculates and sets the number of steps corresponding to the current arm positions as 100%.
