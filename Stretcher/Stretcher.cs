@@ -80,7 +80,15 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <summary>
 	///     The current motor positions.
 	/// </summary>
-	public MotorPositions MotorPositions { get; internal set; }
+	public MotorPositions MotorPositions { get; private set; }
+
+	/// <summary>
+	///     The current clockwise rotation of the stretcher in degree.
+	/// </summary>
+	/// <remarks>
+	///		A rotation of 180 means that movements are flipped.
+	/// </remarks>
+	public float Rotation { get; set; }
 
 	/// <summary>
 	///     A callback action that is invoked when errors occur.
@@ -215,7 +223,100 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
         _serialManager.SendMessage(msg);
         return res with { ExecutedMovement = movement };
     }
-	
+
+	/// <summary>
+	///     Moves the arms by specified distances on the X and Y axes with explicit timing.
+	///
+	/// </summary>
+	/// <param name="rightX">The distance for the right arm to move.</param>
+	/// <param name="leftX">The distance for the left arm to move.</param>
+	/// <param name="y">The distance to move on the Y-axis.</param>
+	/// <param name="time">The duration for the movement.</param>
+	/// <param name="isLinearMode">
+	///     <c>true</c> for linear movement profile,
+	///     <c>false</c> for sinusoidal movement profile (default: <c>true</c>).
+	/// </param>
+	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
+	public MovementResult Move(Distance rightX, Distance leftX, Distance y, Time time, bool isLinearMode = true)
+	{
+		var resolvedRightX = rightX.Resolve(StepsInHundredPercent);
+		var resolvedLeftX = leftX.Resolve(StepsInHundredPercent);
+		var resolvedY = y.Resolve(StretcherConfig.YMax - StretcherConfig.YMin);
+
+		var max = new List<int> { Math.Abs(resolvedRightX), Math.Abs(resolvedLeftX), Math.Abs(resolvedY) }.Max();
+		var minList = new List<int> { Math.Abs(resolvedRightX), Math.Abs(resolvedLeftX), Math.Abs(resolvedY) }
+			.Where(m => m != 0)
+			.ToList();
+		var min = minList.Count != 0 ? minList.Min() : 0;
+
+		return Move(
+			new Movement(
+				resolvedRightX,
+				resolvedLeftX,
+				resolvedY,
+				time.Resolve(
+					StretcherUtils.GetMaxSpeedTime(max, StretcherConfig),
+					StretcherUtils.GetMinSpeedTime(min, isLinearMode, StretcherConfig), StretcherConfig), isLinearMode
+				)
+			);
+	}
+
+	/// <summary>
+	///     Moves the arms by specified X and Y distances.
+	///		Positive X values move the arms away from the stretcher,
+	///		positive Y values move both arms away from the stretcher.
+	///		This method considers the current rotation of the stretcher.
+	/// </summary>
+	/// <param name="x">The distance along the x-axis to move.</param>
+	/// <param name="y">The distance along the y-axis to move.</param>
+	/// <param name="time">The duration for the movement.</param>
+	/// <param name="controlMode">
+	///     Controls which arm(s) are affected by the movement
+	///     (default: <see cref="ControlMode.BothArms"/>).
+	/// </param>
+	/// <param name="isLinearMode">
+	///     <c>true</c> for linear movement profile,
+	///     <c>false</c> for sinusoidal movement profile (default: <c>true</c>).
+	/// </param>
+	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
+	public MovementResult Move(Distance x, Distance y, Time time, ControlMode controlMode = ControlMode.BothArms,
+		bool isLinearMode = true)
+	{
+		var rawX = x.Resolve(StepsInHundredPercent);
+		var rawY = y.Resolve(StretcherConfig.YMax - StretcherConfig.YMin);
+
+		var theta = Rotation * Math.PI / 180.0;
+
+		var cos = Math.Cos(theta);
+		var sin = Math.Sin(theta);
+
+		var resolvedX = (int)Math.Round(rawX * cos + rawY * sin);
+		var resolvedY = (int)Math.Round(-rawX * sin + rawY * cos);
+
+		return controlMode switch
+		{
+			ControlMode.LeftArm => Move(
+				Distance.FromSteps(0),
+				Distance.FromSteps(-resolvedX),
+				Distance.FromSteps(resolvedY),
+				time,
+				isLinearMode),
+			ControlMode.RightArm => Move(
+				Distance.FromSteps(resolvedX),
+				Distance.FromSteps(0),
+				Distance.FromSteps(resolvedY),
+				time,
+				isLinearMode),
+			ControlMode.BothArms => Move(
+				Distance.FromSteps(resolvedX),
+				Distance.FromSteps(-resolvedX),
+				Distance.FromSteps(resolvedY),
+				time,
+				isLinearMode),
+			_ => new MovementResult()
+		};
+	}
+
 	/// <summary>
 	///     Sends a command to retrieve the current status of the device, including the positions of the arms.
 	/// </summary>
@@ -229,6 +330,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 
 	/// <summary>
 	///		Moves the arms to the left by the specified distance.
+	///		This method considers the current rotation of the stretcher.
 	/// </summary>
 	/// <param name="leftX">The distance to move to the left.</param>
 	/// <param name="time">The duration of the movement.</param>
@@ -244,21 +346,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	public MovementResult MoveLeft(Distance leftX, Time time, ControlMode controlMode = ControlMode.BothArms,
         bool isLinearMode = true)
     {
-        var resolvedLeftX = leftX.Resolve(StepsInHundredPercent);
-        var resolvedTime = time.Resolve(StretcherUtils.GetMaxSpeedTime(resolvedLeftX, StretcherConfig), 
-            StretcherUtils.GetMinSpeedTime(resolvedLeftX, isLinearMode, StretcherConfig), StretcherConfig);
-        
-        switch (controlMode)
-        {
-            case ControlMode.LeftArm:
-                return Move(new Movement(0, resolvedLeftX, 0, resolvedTime, isLinearMode));
-            case ControlMode.RightArm:
-                return Move(new Movement(-resolvedLeftX, 0, 0, resolvedTime, isLinearMode));
-            case ControlMode.BothArms:
-                return Move(new Movement(-resolvedLeftX, resolvedLeftX, 0, resolvedTime, isLinearMode));
-            default:
-                return new MovementResult();
-        }
+		return Move(leftX.Invert(), Distance.FromSteps(0), time, controlMode, isLinearMode);
     }
 
 	/// <summary>
@@ -283,6 +371,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 
 	/// <summary>
 	///		Moves the arms forward by the specified distance.
+	///		This method considers the current rotation of the stretcher.
 	/// </summary>
 	/// <param name="y">The distance to move forward.</param>
 	/// <param name="time">The duration of the movement.</param>
@@ -293,14 +382,12 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
 	public MovementResult MoveForward(Distance y, Time time, bool isLinearMode = true)
     {
-        var resolvedY = y.Resolve(StretcherConfig.YMax - StretcherConfig.YMin);
-        var resolvedTime = time.Resolve(StretcherUtils.GetMaxSpeedTime(resolvedY, StretcherConfig), 
-            StretcherUtils.GetMinSpeedTime(resolvedY, isLinearMode, StretcherConfig), StretcherConfig);
-        return Move(new Movement(0, 0, -resolvedY, resolvedTime, isLinearMode));
+        return Move(Distance.FromSteps(0), y, time, isLinearMode: isLinearMode);
     }
 
 	/// <summary>
 	///		Moves the arms backward by the specified distance.
+	///		This method considers the current rotation of the stretcher.
 	/// </summary>
 	/// <param name="y">The distance to move backward.</param>
 	/// <param name="time">The duration of the movement.</param>
@@ -311,7 +398,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
 	public MovementResult MoveBackward(Distance y, Time time, bool isLinearMode = true)
     {
-        return MoveForward(y.Invert(), time, isLinearMode);
+	    return Move(Distance.FromSteps(0), y.Invert(), time, isLinearMode: isLinearMode);
     }
 
 	/// <summary>
@@ -355,10 +442,15 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 
         var leftArmStretchX = (int)Math.Round(resolvedStretchX * currentXRatio);
         var rightArmStretchX = resolvedStretchX - leftArmStretchX;
-        
+
+        var minList = new List<int> { leftArmStretchX, rightArmStretchX }
+	        .Where(m => m != 0)
+	        .ToList();
+        var min = minList.Count != 0 ? minList.Min() : 0;
+
         var resolvedTime = time.Resolve(
 	        StretcherUtils.GetMaxSpeedTime(Math.Max(leftArmStretchX, rightArmStretchX), StretcherConfig), 
-	        StretcherUtils.GetMinSpeedTime(Math.Min(leftArmStretchX, rightArmStretchX), isLinearMode, StretcherConfig),
+	        StretcherUtils.GetMinSpeedTime(min, isLinearMode, StretcherConfig),
 	        StretcherConfig);
 
         return Move(new Movement(rightArmStretchX, leftArmStretchX, 0, resolvedTime, isLinearMode));
