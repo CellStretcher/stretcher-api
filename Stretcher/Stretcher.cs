@@ -70,7 +70,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <remarks>
 	///		If <c>true</c>, the gap between the arms (with membrane brackets) will be validated. If <c>false</c> not.
 	/// </remarks>
-	public bool IsSetupComplete { get; set; } = true;
+	public bool IsSetupComplete { get; set; }
 	
 	/// <summary>
 	///		The number of steps corresponding to 100%.
