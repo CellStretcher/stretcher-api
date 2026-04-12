@@ -139,6 +139,14 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
     }
 
 	/// <summary>
+	///     Disconnects the stretcher device by closing the serial connection.
+	/// </summary>
+	public void Disconnect()
+	{
+		_serialManager.Close();
+	}
+
+	/// <summary>
 	///     Sends a command to retrieve the version of the device.
 	/// </summary>
 	public void GetVersion()
