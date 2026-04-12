@@ -27,9 +27,9 @@ public class SerialManager : IDisposable, ISerialManager
     /// </value>
     public bool IsConnected => _serialPort?.IsOpen ?? false;
 
-    private readonly Lock _responseBufferLock = new();
+    private readonly object _responseBufferLock = new();
     private readonly StringBuilder _responseBuffer = new();
-    private readonly Lock _lifecycleLock = new();
+    private readonly object _lifecycleLock = new();
     private CancellationTokenSource? _readCts;
     private Task? _readTask;
     private const int MaxBufferedResponseChars = 8192;

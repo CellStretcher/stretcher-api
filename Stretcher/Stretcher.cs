@@ -33,7 +33,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <summary>
 	///     Lock object used to synchronize access to _isMoveInProgress to prevent race conditions.
 	/// </summary>
-	private readonly Lock _lockObject = new();
+	private readonly object _lockObject = new();
 
 	/// <summary>
 	///     Allows temporary override of the stretcher configuration.
