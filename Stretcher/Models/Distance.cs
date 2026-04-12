@@ -3,7 +3,7 @@
 /// <summary>
 ///     Represents a movement distance that can be specified either as absolute steps or as a percentage.
 /// </summary>
-public class Distance
+public struct Distance
 {
     private int? _steps;
     private float? _percent;

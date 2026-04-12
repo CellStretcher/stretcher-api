@@ -1,4 +1,7 @@
-﻿using System.IO.Ports;
+﻿using System.Globalization;
+using System.IO.Ports;
+using System.Text;
+using Stretcher.Models;
 using Stretcher.Utils;
 
 namespace Stretcher.Manager;
@@ -17,12 +20,6 @@ public class SerialManager : IDisposable, ISerialManager
     private SerialPort? _serialPort;
 
     /// <summary>
-    ///     Represents the output stream writer used for communication with the serial port.
-    ///     This is initialized when a connection to the serial port is established.
-    /// </summary>
-    private StreamWriter? _osw;
-
-    /// <summary>
     ///     A value indicating whether the serial port is currently connected.
     /// </summary>
     /// <value>
@@ -30,13 +27,21 @@ public class SerialManager : IDisposable, ISerialManager
     /// </value>
     public bool IsConnected => _serialPort?.IsOpen ?? false;
 
+    private readonly object _responseBufferLock = new();
+    private readonly StringBuilder _responseBuffer = new();
+    private readonly object _lifecycleLock = new();
+    private CancellationTokenSource? _readCts;
+    private Task? _readTask;
+    private const int MaxBufferedResponseChars = 8192;
+    private Action<char, MotorPositions, string> ResponseCallback { get; set; } = (_, _, _) => { };
+
     /// <summary>
     ///     Establishes a connection to a serial port with the specified port name and baud rate.
     /// </summary>
     /// <param name="portName">
     ///     The name of the serial port to connect to (e.g., "COM1", "/dev/tty").
     /// </param>
-    /// <param name="callback">
+    /// <param name="responseCallback">
     ///     The callback that will be invoked when the stretcher receives a message.
     /// </param>
     /// <param name="baudRate">
@@ -48,29 +53,264 @@ public class SerialManager : IDisposable, ISerialManager
     /// <exception cref="System.Exception">
     ///     Thrown when an error occurs while attempting to open the serial port.
     /// </exception>
-    void ISerialManager.Connect(string portName, SerialDataReceivedEventHandler callback, int baudRate)
+    void ISerialManager.Connect(string portName, Action<char, MotorPositions, string> responseCallback, int baudRate)
     {
-        if (_serialPort is { IsOpen: true })
+        lock (_lifecycleLock)
         {
-            ApiLog.Log.Warning("Tried to connect to an already opened serial port.");
-            throw new InvalidOperationException("The serial port is already open.");
+            if (_serialPort is { IsOpen: true })
+            {
+                ApiLog.Log.Warning("Tried to connect to an already opened serial port.");
+                throw new InvalidOperationException("The serial port is already open.");
+            }
+
+            try
+            {
+                ResponseCallback = responseCallback;
+                _serialPort = new SerialPort(portName, baudRate);
+                _serialPort.Open();
+
+                StartReadLoop();
+                ApiLog.Log.Information("Connected to serial port {0} at {1} baud.", portName, baudRate);
+            }
+            catch (Exception e)
+            {
+                ApiLog.Log.Error("While connecting to a serial port, an exception occurred: {0}", e.Message);
+                StopReadLoop();
+                _serialPort?.Dispose();
+                _serialPort = null;
+                throw;
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Starts the background read loop that continuously consumes bytes from
+    ///     <see cref="SerialPort.BaseStream"/> and assembles protocol frames.
+    /// </summary>
+    private void StartReadLoop()
+    {
+        StopReadLoop();
+        _readCts = new CancellationTokenSource();
+        var token = _readCts.Token;
+        _readTask = Task.Run(() => ReadLoopAsync(token), token);
+    }
+
+    /// <summary>
+    ///     Requests cancellation of the background read loop and waits briefly for shutdown.
+    /// </summary>
+    private void StopReadLoop()
+    {
+        var cts = _readCts;
+        var task = _readTask;
+        _readCts = null;
+        _readTask = null;
+
+        if (cts is null)
+        {
+            return;
         }
 
         try
         {
-            _serialPort = new SerialPort(portName, baudRate);
-            _serialPort.Open();
-
-            _serialPort.DataReceived += callback;
-
-            _osw = new StreamWriter(_serialPort.BaseStream);
-
-            ApiLog.Log.Information("Connected to serial port {0} at {1} baud.", portName, baudRate);
+            cts.Cancel();
+            task?.Wait(TimeSpan.FromSeconds(1));
         }
-        catch (Exception e)
+        catch (Exception ex)
         {
-            ApiLog.Log.Error("While connecting to a serial port, an exception occurred: {0}", e.Message);
-            throw;
+            ApiLog.Log.Warning("Read loop shutdown encountered: {0}", ex.Message);
+        }
+        finally
+        {
+            cts.Dispose();
+        }
+    }
+
+    /// <summary>
+    ///     Continuously reads incoming bytes from the serial stream and dispatches complete frames.
+    /// </summary>
+    /// <param name="cancellationToken">
+    ///     Token used to stop the loop during close/dispose operations.
+    /// </param>
+    private async Task ReadLoopAsync(CancellationToken cancellationToken)
+    {
+        var readBuffer = new byte[512];
+
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                var port = _serialPort;
+                if (port is null || !port.IsOpen)
+                {
+                    await Task.Delay(50, cancellationToken);
+                    continue;
+                }
+
+                var bytesRead = await port.BaseStream.ReadAsync(readBuffer, cancellationToken);
+
+                if (bytesRead <= 0)
+                    continue;
+
+                var chunk = Encoding.ASCII.GetString(readBuffer, 0, bytesRead);
+
+                var frames = new List<string>();
+                lock (_responseBufferLock)
+                {
+                    _responseBuffer.Append(chunk);
+                    ExtractFrames(_responseBuffer, frames);
+                }
+
+                foreach (var frame in frames)
+                {
+                    try
+                    {
+                        ProcessFrame(frame);
+                    }
+                    catch (Exception ex)
+                    {
+                        ApiLog.Log.Error("Unhandled exception during frame processing: {0}", ex.Message);
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch (InvalidOperationException ex)
+            {
+                ApiLog.Log.Warning("Serial read loop invalid operation: {0}", ex.Message);
+                await Task.Delay(50, cancellationToken);
+            }
+            catch (IOException ex)
+            {
+                ApiLog.Log.Error("Serial read loop I/O error: {0}", ex.Message);
+                await Task.Delay(100, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                ApiLog.Log.Error("Unhandled serial read loop exception: {0}", ex.Message);
+                await Task.Delay(100, cancellationToken);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Extracts complete protocol frames from the shared response buffer.
+    /// </summary>
+    /// <param name="buffer">
+    ///     Character buffer containing accumulated serial data. Consumed frames are removed from the buffer.
+    /// </param>
+    /// <param name="frames">
+    ///     Destination list that receives complete frames in arrival order.
+    ///     Already present data is preserved; new frames are appended.
+    /// </param>
+    private static void ExtractFrames(StringBuilder buffer, List<string> frames)
+    {
+        while (true)
+        {
+            // The protocol defines frames as being delimited by the ETX character (`\u0003`).
+            var etxIndex = IndexOf(buffer, '\u0003');
+            if (etxIndex < 0)
+            {
+                if (buffer.Length > MaxBufferedResponseChars)
+                    buffer.Clear();
+
+                return;
+            }
+
+            var rawFrame = buffer.ToString(0, etxIndex);
+            buffer.Remove(0, etxIndex + 1);
+
+            if (rawFrame.Length == 0)
+                continue;
+
+            // The protocol defines frames as starting with the STX character (`\u0002`).
+            if (rawFrame[0] == '\u0002')
+                rawFrame = rawFrame[1..];
+
+            if (!string.IsNullOrWhiteSpace(rawFrame))
+                frames.Add(rawFrame);
+
+        }
+    }
+
+    /// <summary>
+    ///     Returns the first index of a character in a <see cref="StringBuilder"/>.
+    /// </summary>
+    /// <param name="buffer">The buffer to search.</param>
+    /// <param name="value">The character to locate.</param>
+    /// <returns>
+    ///     Zero-based index of the first occurrence, or <c>-1</c> if the character is not present.
+    /// </returns>
+    private static int IndexOf(StringBuilder buffer, char value)
+    {
+        for (var i = 0; i < buffer.Length; i++)
+        {
+            if (buffer[i] == value)
+                return i;
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    ///     Parses a single protocol frame and dispatches it to the configured response callback.
+    /// </summary>
+    /// <param name="frame">
+    ///     The raw payload of one completed frame (without STX/ETX delimiters).
+    ///     The frame is trimmed before processing.
+    /// </param>
+    private void ProcessFrame(string frame)
+    {
+        var data = frame.Trim();
+        if (data.Length == 0)
+        {
+            return;
+        }
+
+        ApiLog.Log.Debug("Received data from device: {0}", data);
+
+        var messageType = data[0];
+        switch (messageType)
+        {
+            // Device version/firmware information
+            case 'v':
+                var version = data.Length > 1 ? data[1..].Trim() : string.Empty;
+                ApiLog.Log.Information("Device version: {0}", version);
+                ResponseCallback(messageType, default, version);
+                break;
+            // status response
+            case 's':
+            // position updates during movement
+            case 'A':
+            // final position response after movement completion
+            case 'R':
+                try
+                {
+                    var payload = data.Length > 1 ? data[1..].Trim() : string.Empty;
+                    // Motor position triplet is formatted as "rightX;leftX;y".
+                    var motorPositions = payload.Split(';');
+                    if (motorPositions.Length < 3)
+                    {
+                        throw new IOException("Invalid motor positions format.");
+                    }
+
+                    var rightArm = int.Parse(motorPositions[0], CultureInfo.InvariantCulture);
+                    var leftArm = int.Parse(motorPositions[1], CultureInfo.InvariantCulture);
+                    var yAxis = int.Parse(motorPositions[2], CultureInfo.InvariantCulture);
+
+                    ResponseCallback(messageType, new MotorPositions(rightArm, leftArm, yAxis), string.Empty);
+                }
+                catch (Exception)
+                {
+                    ApiLog.Log.Fatal("Error parsing motor positions: {0}", data);
+                }
+                break;
+            // error notification
+            case 'E':
+                ApiLog.Log.Fatal("The stretcher reported an error: {0}", data);
+                ResponseCallback(messageType, default, string.Empty);
+                break;
         }
     }
 
@@ -79,18 +319,19 @@ public class SerialManager : IDisposable, ISerialManager
     /// </summary>
     /// <param name="message"> The message to be sent. </param>
     /// <exception cref="System.InvalidOperationException">
-    ///     Thrown if the output stream is not initialized.
+    ///     Thrown if the serial port is not initialized.
     /// </exception>
     void ISerialManager.SendMessage(string message)
     {
         ApiLog.Log.Debug("Sending message: {message}", message);
+        lock (_lifecycleLock)
+        {
+            if (_serialPort is null  || !IsConnected)
+                throw new InvalidOperationException("Serial port not initialized or connected.");
 
-        if (_osw is null)
-            throw new InvalidOperationException("Output stream not initialized.");
-
-        // The message is wrapped with start (`\u0002`) and end (`\u0003`) markers as per protocol.
-        _osw.Write("\u0002" + message + "\u0003");
-        _osw.Flush();
+            // The message is wrapped with start (`\u0002`) and end (`\u0003`) markers as per protocol.
+            _serialPort.Write("\u0002" + message + "\u0003");
+        }
     }
 
     /// <summary>
@@ -98,12 +339,25 @@ public class SerialManager : IDisposable, ISerialManager
     /// </summary>
     void ISerialManager.Close()
     {
-        if (_serialPort is not { IsOpen: true })
-            return;
+        lock (_lifecycleLock)
+        {
+            StopReadLoop();
 
-        _serialPort.Close();
-        _osw?.Close();
-        ApiLog.Log.Information("Serial port closed.");
+            if (_serialPort is { IsOpen: true })
+            {
+                _serialPort.Close();
+            }
+
+            _serialPort?.Dispose();
+            _serialPort = null;
+            lock (_responseBufferLock)
+            {
+                _responseBuffer.Clear();
+            }
+
+            ResponseCallback = (_, _, _) => { };
+            ApiLog.Log.Information("Serial port closed.");
+        }
     }
 
     /// <summary>
@@ -112,8 +366,17 @@ public class SerialManager : IDisposable, ISerialManager
     /// </summary>
     void IDisposable.Dispose()
     {
-        _serialPort?.Dispose();
-        _osw?.Dispose();
-        GC.SuppressFinalize(this);
+        lock (_lifecycleLock)
+        {
+            StopReadLoop();
+            _serialPort?.Dispose();
+            _serialPort = null;
+            lock (_responseBufferLock)
+            {
+                _responseBuffer.Clear();
+            }
+            ResponseCallback = (_, _, _) => { };
+            GC.SuppressFinalize(this);
+        }
     }
 }
