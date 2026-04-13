@@ -721,12 +721,39 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// </remarks>
 	public void SetHundredPercent()
 	{
+		StepsInHundredPercent = GetStretchableSteps();
+	}
+
+	/// <summary>
+	///     Calculates the current stretch percentage of the membrane relative to the set 100% reference point.
+	/// </summary>
+	/// <remarks>
+	///     <para>
+	///         The 100% reference point is set by calling <see cref="SetHundredPercent"/>.
+	///     </para>
+	/// </remarks>
+	/// <returns>
+	///     A float value representing the current stretch as a percentage of the 100% reference point.
+	///     For example, 0.5 represents 50% stretch, 1.0 represents 100% stretch, and 1.5 represents 150%.
+	/// </returns>
+	public float GetCurrentStretchPercentage()
+	{
+		return (float)GetStretchableSteps() / StepsInHundredPercent;
+	}
+
+	/// <summary>
+	///     Calculates the number of steps available for stretching based on current motor positions.
+	/// </summary>
+	/// <returns>
+	///     The number of motor steps representing the current stretchable distance.
+	/// </returns>
+	public int GetStretchableSteps()
+	{
 		var gap = StretcherConfig.GapBetweenArmsRange * StretcherConfig.StepsPerMicrometer;
 		var leftBracketSize = StretcherConfig.LeftMembraneBracketSize * StretcherConfig.StepsPerMicrometer;
 		var rightBracketSize = StretcherConfig.RightMembraneBracketSize * StretcherConfig.StepsPerMicrometer;
-		
-		StepsInHundredPercent = 
-			(int)Math.Round(MotorPositions.RightArmX + MotorPositions.LeftArmX + gap - leftBracketSize - rightBracketSize);
+
+		return (int)Math.Round(MotorPositions.RightArmX + MotorPositions.LeftArmX + gap - leftBracketSize - rightBracketSize);
 	}
 
 	/// <summary>
