@@ -20,8 +20,8 @@ public struct Distance
     /// <summary>
     ///     Creates a movement distance from absolute steps.
     /// </summary>
-    /// <param name="steps">The number of steps to move (must be positive).</param>
-    /// <returns>A new MovementDistance instance initialized with absolute steps.</returns>
+    /// <param name="steps">The number of steps to move.</param>
+    /// <returns>A new Distance instance initialized with absolute steps.</returns>
     public static Distance FromSteps(int steps)
     {
         return new Distance(steps, null);
@@ -30,9 +30,8 @@ public struct Distance
     /// <summary>
     ///     Creates a movement distance from a percentage.
     /// </summary>
-    /// <param name="percentage">The percentage of the maximum distance (0-100).</param>
-    /// <returns>A new MovementDistance instance initialized with a percentage.</returns>
-    /// <exception cref="ArgumentException">Thrown when percent is not between 0 and 100.</exception>
+    /// <param name="percentage">The distance as percentage.</param>
+    /// <returns>A new Distance instance initialized with a percentage.</returns>
     public static Distance FromPercentage(float percentage)
     {
         return new Distance(null, percentage);

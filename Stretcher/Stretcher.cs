@@ -504,7 +504,23 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
     }
 
 	/// <summary>
-	///     Moves the membrane to an absolute position specified as a fraction of the available range.
+	///     Stretches or contracts the arms to reach a target stretch percentage relative to the 100% reference point.
+	/// </summary>
+	/// <remarks>
+	///     <para>
+	///         The 100% reference point is set by calling <see cref="SetHundredPercent"/>.
+	///     </para>
+	/// </remarks>
+	/// <returns>
+	///		A <see cref="MovementResult"/> indicating the validation and execution status of the command.
+	/// </returns>
+	public MovementResult GoTo(float stretchPercentage, Time time, bool isLinearMode = true)
+	{
+		return Stretch(Distance.FromPercentage(stretchPercentage - GetCurrentStretchPercentage()), time, isLinearMode);
+	}
+
+	/// <summary>
+	///     Moves the membrane to an absolute position (point on the membrane) specified as a fraction of the available range.
 	/// </summary>
 	/// <remarks>
 	///     The method internally validates that the target position is reachable within the device's
@@ -735,11 +751,11 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// </remarks>
 	/// <returns>
 	///     A float value representing the current stretch as a percentage of the 100% reference point.
-	///     For example, 0.5 represents 50% stretch, 1.0 represents 100% stretch, and 1.5 represents 150%.
+	///     For example, 50.0 represents 50% stretch.
 	/// </returns>
 	public float GetCurrentStretchPercentage()
 	{
-		return (float)GetStretchableSteps() / StepsInHundredPercent;
+		return (float)GetStretchableSteps() / StepsInHundredPercent * 100;
 	}
 
 	/// <summary>
