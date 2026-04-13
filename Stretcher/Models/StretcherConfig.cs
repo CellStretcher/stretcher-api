@@ -8,6 +8,12 @@ namespace Stretcher.Models;
 /// </summary>
 public record StretcherConfig
 {
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="StretcherConfig"/> class.
+    /// </summary>
+    /// <remarks>
+    ///     This constructor calculates the number of steps per micrometer based on the configured micrometers per step.
+    /// </remarks>
     public StretcherConfig()
     {
         StepsPerMicrometer = 1 / MicrometersPerStep;
@@ -51,7 +57,7 @@ public record StretcherConfig
     /// <remarks>
     ///     Physical limit might be 1870, but set to 1820 to provide a safety margin.
     /// </remarks>
-    public int YMax { get; set; } = 1820;
+    public int YMax { get; set; } = 1770;
 
     /// <summary>
     ///     Lower limit for the Y axis (minimum Y position).
@@ -59,7 +65,7 @@ public record StretcherConfig
     /// <remarks>
     ///     Physical limit should be 0, but set to 50 to provide a safety margin.
     /// </remarks>
-    public int YMin { get; set; } = 50;
+    public int YMin { get; set; } = 100;
     
     /// <summary>
     ///    Minimum sum of both arms positions in steps.
@@ -129,7 +135,8 @@ public record StretcherConfig
     /// </summary>
     /// <remarks>
     ///     When set to true, the stretcher device permits asymmetric completion of movements.
-    ///     Default value is false, meaning symmetric completion is enforced.
+    ///     The Default value is false, meaning symmetric completion is enforced and movements that require
+    ///     asymmetric completion are blocked.
     /// </remarks>
     public bool AllowAsymmetricCompletion { get; set; }
 
@@ -140,7 +147,7 @@ public record StretcherConfig
     ///     When set to true, the system will attempt to adjust invalid movements that are outside the valid range
     ///     to ensure they comply with the defined limits. Default value is false.
     /// </remarks>
-    public bool AutoCorrectInvalidMovements { get; set; }
+    public bool AutoCorrectInvalidMovements { get; set; } = true;
     
     /// <summary>
     ///     Indicates the type of time calculation from the speed percentage.
