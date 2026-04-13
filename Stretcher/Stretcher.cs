@@ -504,6 +504,32 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
     }
 
 	/// <summary>
+	///     Moves the stretcher to absolute motor positions.
+	/// </summary>
+	/// <param name="targetPositions">
+	///     The target motor positions to move to, specified as a <see cref="MotorPositions"/> object.
+	/// </param>
+	/// <param name="time">The duration for the movement.</param>
+	/// <param name="isLinearMode">
+	///     <c>true</c> for linear movement profile,
+	///     <c>false</c> for sinusoidal movement profile (default: <c>true</c>).
+	/// </param>
+	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
+	public MovementResult GoTo(MotorPositions targetPositions, Time time, bool isLinearMode = true)
+	{
+		var rightXMovement = targetPositions.RightArmX - MotorPositions.RightArmX;
+		var leftXMovement = targetPositions.LeftArmX - MotorPositions.LeftArmX;
+		var yMovement = targetPositions.Y - MotorPositions.Y;
+
+		return Move(
+			Distance.FromSteps(rightXMovement),
+			Distance.FromSteps(leftXMovement),
+			Distance.FromSteps(yMovement),
+			time,
+			isLinearMode);
+	}
+
+	/// <summary>
 	///     Stretches or contracts the arms to reach a target stretch percentage relative to the 100% reference point.
 	/// </summary>
 	/// <remarks>
