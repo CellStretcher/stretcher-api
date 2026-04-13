@@ -44,7 +44,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     This is useful for temporarily applying different configuration settings without modifying
 	///     the configuration manager's state.
 	/// </remarks>
-	private StretcherConfig? OverrideStretcherConfig { get; set; }
+	public StretcherConfig? OverrideStretcherConfig { get; set; }
 	
 	/// <summary>
 	///     Gets the current stretcher configuration from the configuration manager.
@@ -226,11 +226,19 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 
 	/// <summary>
 	///     Moves the arms by specified distances on the X and Y axes with explicit timing.
-	///
 	/// </summary>
-	/// <param name="rightX">The distance for the right arm to move.</param>
-	/// <param name="leftX">The distance for the left arm to move.</param>
-	/// <param name="y">The distance to move on the Y-axis.</param>
+	/// <param name="rightX">
+	///		The distance for the right arm to move. For positive values, the arm moves
+	///		away from the center.
+	/// </param>
+	/// <param name="leftX">
+	///		The distance for the left arm to move. For positive values, the arm moves
+	///		away from the center.
+	/// </param>
+	/// <param name="y">
+	///		The distance to move on the Y-axis. For positive values, the both arms move
+	///		away from the stretcher.
+	/// </param>
 	/// <param name="time">The duration for the movement.</param>
 	/// <param name="isLinearMode">
 	///     <c>true</c> for linear movement profile,
@@ -263,12 +271,17 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 
 	/// <summary>
 	///     Moves the arms by specified X and Y distances.
-	///		Positive X values move the arms away from the stretcher,
-	///		positive Y values move both arms away from the stretcher.
+	///
 	///		This method considers the current rotation of the stretcher.
 	/// </summary>
-	/// <param name="x">The distance along the x-axis to move.</param>
-	/// <param name="y">The distance along the y-axis to move.</param>
+	/// <param name="x">
+	///		The distance along the x-axis to move.
+	///		For Rotation = 0 positive x values move the arms away from the stretcher.
+	/// </param>
+	/// <param name="y">
+	///		The distance along the y-axis to move.
+	///		For Rotation = 0 positive y values move both arms towards the stretcher.
+	/// </param>
 	/// <param name="time">The duration for the movement.</param>
 	/// <param name="controlMode">
 	///     Controls which arm(s) are affected by the movement
@@ -382,7 +395,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
 	public MovementResult MoveForward(Distance y, Time time, bool isLinearMode = true)
     {
-        return Move(Distance.FromSteps(0), y, time, isLinearMode: isLinearMode);
+        return Move(Distance.FromSteps(0), y.Invert(), time, isLinearMode: isLinearMode);
     }
 
 	/// <summary>
@@ -398,7 +411,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
 	public MovementResult MoveBackward(Distance y, Time time, bool isLinearMode = true)
     {
-	    return Move(Distance.FromSteps(0), y.Invert(), time, isLinearMode: isLinearMode);
+	    return MoveForward(y.Invert(), time, isLinearMode: isLinearMode);
     }
 
 	/// <summary>
@@ -413,10 +426,13 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
 	public MovementResult Stretch(Distance stretchX, Time time, bool isLinearMode = true)
     {
-        var resolvedStretchX = stretchX.Resolve(StepsInHundredPercent);
-        var resolvedTime = time.Resolve(StretcherUtils.GetMaxSpeedTime(resolvedStretchX / 2, StretcherConfig), 
-            StretcherUtils.GetMinSpeedTime(resolvedStretchX / 2, isLinearMode, StretcherConfig), StretcherConfig);
-        return Move(new Movement(resolvedStretchX / 2, resolvedStretchX / 2, 0, resolvedTime, isLinearMode));
+        var resolvedStretchX = stretchX.Resolve(StepsInHundredPercent) / 2;
+        return Move(
+	        Distance.FromSteps(resolvedStretchX),
+	        Distance.FromSteps(resolvedStretchX),
+	        Distance.FromSteps(0),
+	        time,
+	        isLinearMode);
     }
 
 	/// <summary>
@@ -443,17 +459,12 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
         var leftArmStretchX = (int)Math.Round(resolvedStretchX * currentXRatio);
         var rightArmStretchX = resolvedStretchX - leftArmStretchX;
 
-        var minList = new List<int> { leftArmStretchX, rightArmStretchX }
-	        .Where(m => m != 0)
-	        .ToList();
-        var min = minList.Count != 0 ? minList.Min() : 0;
-
-        var resolvedTime = time.Resolve(
-	        StretcherUtils.GetMaxSpeedTime(Math.Max(leftArmStretchX, rightArmStretchX), StretcherConfig), 
-	        StretcherUtils.GetMinSpeedTime(min, isLinearMode, StretcherConfig),
-	        StretcherConfig);
-
-        return Move(new Movement(rightArmStretchX, leftArmStretchX, 0, resolvedTime, isLinearMode));
+        return Move(
+	        Distance.FromSteps(rightArmStretchX),
+	        Distance.FromSteps(leftArmStretchX),
+	        Distance.FromSteps(0),
+	        time,
+	        isLinearMode);
     }
 
 	/// <summary>
@@ -691,8 +702,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 					IsInitialized = true;
 
 				MotorPositions = newPositions;
-				if (responseType is 'R')
-					DataUpdateHandler?.Invoke();
+				DataUpdateHandler?.Invoke();
 				break;
 			case 'E':
 				ErrorHandler?.Invoke("The stretcher reported an error and must be re-initialized.");
