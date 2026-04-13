@@ -42,6 +42,7 @@ public struct Time
     /// </summary>
     /// <param name="minMilliseconds">The minimum allowed milliseconds for this movement.</param>
     /// <param name="maxMilliseconds">The maximum allowed milliseconds for this movement.</param>
+    /// <param name="config">The config used for Resolution</param>
     /// <returns>The resolved duration in milliseconds.</returns>
     public int Resolve(int minMilliseconds, int maxMilliseconds, StretcherConfig config)
     {

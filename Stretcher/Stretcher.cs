@@ -12,6 +12,7 @@ namespace Stretcher;
 ///     This class implements the <see cref="IDisposable" /> interface to ensure proper resource management.
 /// </remarks>
 /// <param name="serialManager">An instance of <see cref="ISerialManager" /> used for managing serial communication.</param>
+/// <param name="configManager">An instance of <see cref="ConfigManager" /> used for managing configuration settings.</param>
 public class Stretcher(ISerialManager serialManager, ConfigManager configManager) : IDisposable
 {
 	/// <summary>

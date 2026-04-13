@@ -8,6 +8,12 @@ namespace Stretcher.Models;
 /// </summary>
 public record StretcherConfig
 {
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="StretcherConfig"/> class.
+    /// </summary>
+    /// <remarks>
+    ///     This constructor calculates the number of steps per micrometer based on the configured micrometers per step.
+    /// </remarks>
     public StretcherConfig()
     {
         StepsPerMicrometer = 1 / MicrometersPerStep;
