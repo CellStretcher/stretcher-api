@@ -504,7 +504,49 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
     }
 
 	/// <summary>
-	///     Moves the membrane to an absolute position specified as a fraction of the available range.
+	///     Moves the stretcher to absolute motor positions.
+	/// </summary>
+	/// <param name="targetPositions">
+	///     The target motor positions to move to, specified as a <see cref="MotorPositions"/> object.
+	/// </param>
+	/// <param name="time">The duration for the movement.</param>
+	/// <param name="isLinearMode">
+	///     <c>true</c> for linear movement profile,
+	///     <c>false</c> for sinusoidal movement profile (default: <c>true</c>).
+	/// </param>
+	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
+	public MovementResult GoTo(MotorPositions targetPositions, Time time, bool isLinearMode = true)
+	{
+		var rightXMovement = targetPositions.RightArmX - MotorPositions.RightArmX;
+		var leftXMovement = targetPositions.LeftArmX - MotorPositions.LeftArmX;
+		var yMovement = targetPositions.Y - MotorPositions.Y;
+
+		return Move(
+			Distance.FromSteps(rightXMovement),
+			Distance.FromSteps(leftXMovement),
+			Distance.FromSteps(yMovement),
+			time,
+			isLinearMode);
+	}
+
+	/// <summary>
+	///     Stretches or contracts the arms to reach a target stretch percentage relative to the 100% reference point.
+	/// </summary>
+	/// <remarks>
+	///     <para>
+	///         The 100% reference point is set by calling <see cref="SetHundredPercent"/>.
+	///     </para>
+	/// </remarks>
+	/// <returns>
+	///		A <see cref="MovementResult"/> indicating the validation and execution status of the command.
+	/// </returns>
+	public MovementResult GoTo(float stretchPercentage, Time time, bool isLinearMode = true)
+	{
+		return Stretch(Distance.FromPercentage(stretchPercentage - GetCurrentStretchPercentage()), time, isLinearMode);
+	}
+
+	/// <summary>
+	///     Moves the membrane to an absolute position (point on the membrane) specified as a fraction of the available range.
 	/// </summary>
 	/// <remarks>
 	///     The method internally validates that the target position is reachable within the device's
@@ -735,11 +777,11 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// </remarks>
 	/// <returns>
 	///     A float value representing the current stretch as a percentage of the 100% reference point.
-	///     For example, 0.5 represents 50% stretch, 1.0 represents 100% stretch, and 1.5 represents 150%.
+	///     For example, 50.0 represents 50% stretch.
 	/// </returns>
 	public float GetCurrentStretchPercentage()
 	{
-		return (float)GetStretchableSteps() / StepsInHundredPercent;
+		return (float)GetStretchableSteps() / StepsInHundredPercent * 100;
 	}
 
 	/// <summary>
