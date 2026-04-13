@@ -51,7 +51,7 @@ public record StretcherConfig
     /// <remarks>
     ///     Physical limit might be 1870, but set to 1820 to provide a safety margin.
     /// </remarks>
-    public int YMax { get; set; } = 1820;
+    public int YMax { get; set; } = 1770;
 
     /// <summary>
     ///     Lower limit for the Y axis (minimum Y position).
@@ -59,7 +59,7 @@ public record StretcherConfig
     /// <remarks>
     ///     Physical limit should be 0, but set to 50 to provide a safety margin.
     /// </remarks>
-    public int YMin { get; set; } = 50;
+    public int YMin { get; set; } = 100;
     
     /// <summary>
     ///    Minimum sum of both arms positions in steps.
@@ -141,7 +141,7 @@ public record StretcherConfig
     ///     When set to true, the system will attempt to adjust invalid movements that are outside the valid range
     ///     to ensure they comply with the defined limits. Default value is false.
     /// </remarks>
-    public bool AutoCorrectInvalidMovements { get; set; }
+    public bool AutoCorrectInvalidMovements { get; set; } = true;
     
     /// <summary>
     ///     Indicates the type of time calculation from the speed percentage.
