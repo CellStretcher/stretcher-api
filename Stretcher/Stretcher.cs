@@ -237,7 +237,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///		away from the center.
 	/// </param>
 	/// <param name="y">
-	///		The distance to move on the Y-axis. For positive values, the both arms move
+	///		The distance to move on the Y-axis. For positive values, both arms move
 	///		away from the stretcher.
 	/// </param>
 	/// <param name="time">The duration for the movement.</param>
@@ -553,7 +553,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     constraints. If validation fails due to position limits or distance constraints, a result
 	///     containing a <see cref="ValidationError.PositionNotReachable"/> error is returned without
 	///		executing the movement.
-	///     During execution, asymmetric completion and autocorrection is temporarily enabled to allow
+	///     During execution, asymmetric completion and autocorrection are temporarily enabled to allow
 	///		the X and Y axes to complete at different times, providing optimal movement control.
 	/// </remarks>
 	/// <param name="xRatio">
