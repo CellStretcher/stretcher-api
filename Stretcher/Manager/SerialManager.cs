@@ -224,9 +224,14 @@ public class SerialManager : IDisposable, ISerialManager
             if (rawFrame.Length == 0)
                 continue;
 
-            // The protocol defines frames as starting with the STX character (`\u0002`).
-            if (rawFrame[0] == '\u0002')
-                rawFrame = rawFrame[1..];
+            // Remove all leading control characters (UTF-16 < 32) and
+            // question marks (are sometimes sent by the stretcher).
+            var startIndex = 0;
+
+            while (startIndex < rawFrame.Length && (rawFrame[startIndex] < 32 || rawFrame[startIndex] == '?'))
+                startIndex++;
+
+            rawFrame = startIndex < rawFrame.Length ? rawFrame[startIndex..] : string.Empty;
 
             if (!string.IsNullOrWhiteSpace(rawFrame))
                 frames.Add(rawFrame);

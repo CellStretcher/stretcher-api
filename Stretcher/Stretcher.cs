@@ -741,6 +741,13 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 			case 's':
 			case 'A':
 			case 'R':
+				if (responseType == 's' && newPositions is { RightArmX: 0, LeftArmX: 0, Y: 0 })
+				{
+					ApiLog.Log.Information("Status request indicates uninitialized device.");
+					IsInitialized = false;
+					break;
+				}
+
 				if (!IsInitialized)
 					IsInitialized = true;
 
