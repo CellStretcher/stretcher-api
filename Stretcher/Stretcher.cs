@@ -534,7 +534,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// </summary>
 	/// <remarks>
 	///     <para>
-	///         The 100% reference point is set by calling <see cref="SetHundredPercent"/>.
+	///         The 100% reference point is set by calling <see cref="SetHundredPercent()"/> or <see cref="SetHundredPercent(int)"/>.
 	///     </para>
 	/// </remarks>
 	/// <returns>
@@ -762,9 +762,27 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <remarks>
 	///		This value is used to resolve percentage-based distances to absolute steps in movement commands.
 	/// </remarks>
-	public void SetHundredPercent()
+	/// <returns>
+	///     The number of steps calculated as the 100% reference point.
+	/// </returns>
+	public int SetHundredPercent()
 	{
-		StepsInHundredPercent = GetStretchableSteps();
+		var steps = GetStretchableSteps();
+		StepsInHundredPercent = steps;
+		return steps;
+	}
+
+	/// <summary>
+	///		Sets the number of steps corresponding to 100% stretch to a specific value.
+	///		This value is then used as the 100 % reference point.
+	/// </summary>
+	/// <remarks>
+	///		This value is used to resolve percentage-based distances to absolute steps in movement commands.
+	/// </remarks>
+	/// <param name="steps"></param>
+	public void SetHundredPercent(int steps)
+	{
+		StepsInHundredPercent = steps;
 	}
 
 	/// <summary>
@@ -772,7 +790,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// </summary>
 	/// <remarks>
 	///     <para>
-	///         The 100% reference point is set by calling <see cref="SetHundredPercent"/>.
+	///         The 100% reference point is set by calling <see cref="SetHundredPercent()"/> or <see cref="SetHundredPercent(int)"/>.
 	///     </para>
 	/// </remarks>
 	/// <returns>
