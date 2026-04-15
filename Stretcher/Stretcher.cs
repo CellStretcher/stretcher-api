@@ -540,12 +540,37 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///         The 100% reference point is set by calling <see cref="SetHundredPercent()"/> or <see cref="SetHundredPercent(int)"/>.
 	///     </para>
 	/// </remarks>
-	/// <returns>
-	///		A <see cref="MovementResult"/> indicating the validation and execution status of the command.
-	/// </returns>
-	public MovementResult GoTo(float stretchPercentage, Time time, bool isLinearMode = true)
+	/// <param name="stretchPercentage">
+	///     The target motor positions to move to, specified as a <see cref="MotorPositions"/> object.
+	/// </param>
+	/// <param name="time">The duration for the movement.</param>
+	/// <param name="isBalanced">Indicating if balanced stretching or contracting should be used.</param>
+	/// <param name="isLinearMode">
+	///     <c>true</c> for linear movement profile,
+	///     <c>false</c> for sinusoidal movement profile (default: <c>true</c>).
+	/// </param>
+	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
+	public MovementResult GoTo(float stretchPercentage, Time time, bool isBalanced, bool isLinearMode = true)
 	{
-		return Stretch(Distance.FromPercentage(stretchPercentage - GetCurrentStretchPercentage()), time, isLinearMode);
+		lock (_overrideConfigLock)
+		{
+			OverrideStretcherConfig = StretcherConfig with
+			{
+				AllowAsymmetricCompletion = true,
+				AutoCorrectInvalidMovements =  false
+			};
+
+			MovementResult res;
+			if (isBalanced)
+				res = StretchBalanced(
+					Distance.FromPercentage(stretchPercentage - GetCurrentStretchPercentage()), time, isLinearMode);
+			else
+				res = Stretch(Distance.FromPercentage(stretchPercentage - GetCurrentStretchPercentage()), time, isLinearMode);
+
+			CheckForPositionNotReachableError(res);
+			OverrideStretcherConfig = null;
+			return res;
+		}
 	}
 
 	/// <summary>
