@@ -1,6 +1,4 @@
-﻿using Stretcher.Models;
-
-namespace Stretcher.Manager;
+﻿namespace Stretcher.Manager;
 
 /// <summary>
 ///     Interface for managing serial communication.
