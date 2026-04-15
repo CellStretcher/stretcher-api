@@ -374,7 +374,10 @@ public class SerialManager : IDisposable, ISerialManager
                 _responseBuffer.Clear();
             }
 
-            ResponseCallback = (_, _, _) => { };
+            if (Stretcher != null)
+                Stretcher.State.OperationalState = OperationalState.Disconnected;
+
+            Stretcher = null;
             ApiLog.Log.Information("Serial port closed.");
         }
     }
@@ -394,7 +397,11 @@ public class SerialManager : IDisposable, ISerialManager
             {
                 _responseBuffer.Clear();
             }
-            ResponseCallback = (_, _, _) => { };
+
+            if (Stretcher != null)
+                Stretcher.State.OperationalState = OperationalState.Disconnected;
+
+            Stretcher = null;
             GC.SuppressFinalize(this);
         }
     }

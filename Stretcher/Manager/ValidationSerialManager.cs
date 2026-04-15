@@ -29,7 +29,7 @@ public class ValidationSerialManager : ISerialManager
     /// <remarks>
     ///     For this implementation, this flag can be manually set.
     /// </remarks>
-    public bool IsConnected { get; set; }
+    public bool IsConnected { get; set; } = true;
 
     /// <summary>
     ///     Processes a movement message and updates the motor positions accordingly.
@@ -103,7 +103,7 @@ public class ValidationSerialManager : ISerialManager
     /// <param name="stretcher">The stretcher using this serial manager</param>
     /// <param name="portName">The name of the serial port (ignored in test implementation).</param>
     /// <param name="baudRate">The baud rate for the connection (ignored in test implementation, default: 115200).</param>
-    public void Connect(string portName, Action<char, MotorPositions, string> updateCallback, int baudRate = 115200)
+    public void Connect(Stretcher stretcher, string portName, int baudRate = 115200)
     {
     }
 }
