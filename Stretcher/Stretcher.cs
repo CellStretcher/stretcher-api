@@ -262,12 +262,12 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 
 	/// <summary>
 	///     Moves the arms by specified X and Y distances.
-	///
 	///		This method considers the current rotation of the stretcher.
 	/// </summary>
 	/// <param name="x">
 	///		The distance along the x-axis to move.
-	///		For Rotation = 0 positive x values move the arms away from the stretcher.
+	///		For Rotation = 0 positive x values move the right arm away from the center and the left arm
+	///		towards the center.
 	/// </param>
 	/// <param name="y">
 	///		The distance along the y-axis to move.
@@ -613,7 +613,11 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 		// even if the axes complete at different times.
 		var serialManager = new ValidationSerialManager();
 		var stretcher = new Stretcher(serialManager, _configManager);
-		var config = StretcherConfig with { AllowAsymmetricCompletion = true, AutoCorrectInvalidMovements =  true };
+		var config = StretcherConfig with
+		{
+			AllowAsymmetricCompletion = true,
+			AutoCorrectInvalidMovements =  false
+		};
 		
 		serialManager.SetUpStretcher(stretcher, config, MotorPositions);
 		
@@ -622,58 +626,34 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 		var movementForward = (currentYRatio - Math.Clamp(yRatio, 0, 1)) * 100;
 		
 		// simulate the movements on the validation stretcher
-		var res1 = stretcher.MoveLeft(Distance.FromPercentage(movementLeft), time, isLinearMode: isLinearMode);
-		var res2 = stretcher.MoveForward(Distance.FromPercentage(movementForward), time, isLinearMode);
-		
-		// if any of the movements failed due to position limits or distance constraints, return a not reachable error
-		if (res1.Errors.Concat(res2.Errors).Select( e => e.Error).Any(e => e is
-			    ValidationError.MinPositionExceeded or 
-			    ValidationError.MaxPositionExceeded or 
-			    ValidationError.MinDistanceExceeded))
-		{
-			var errors = res1.Errors.Concat(res2.Errors).ToList();
-			errors.Add((MovementComponent.BothArms, ValidationError.PositionNotReachable));
-			return MovementResult.Failure(errors);
-		}
-		
-		// determine the maximum and minimum movement across the axes
-		// to calculate appropriate timing for the movement command
-		var max = new List<int>
-		{
-			Math.Abs(res1.ExecutedMovement.RightX),
-			Math.Abs(res1.ExecutedMovement.LeftX),
-			Math.Abs(res2.ExecutedMovement.Y)
-		}.Max();
+		var res = stretcher.Move(
+			Distance.FromPercentage(-movementLeft),
+			Distance.FromPercentage(movementForward),
+			time,
+			isLinearMode: isLinearMode);
 
-		var minList = new List<int>
+		if (CheckForPositionNotReachableError(res))
+			return res;
+
+		lock (_overrideConfigLock)
 		{
-			Math.Abs(res1.ExecutedMovement.RightX),
-			Math.Abs(res1.ExecutedMovement.LeftX),
-			Math.Abs(res2.ExecutedMovement.Y)
-		}.Where(m => m != 0).ToList();
-		var min = minList.Count != 0 ? minList.Min() : 0;
-		
-		// override configuration to guarantee successful execution
-		OverrideStretcherConfig = config;
-		
-		// execute the movement on the real stretcher with the validated parameters from the simulation
-		var res = Move(
-			new Movement(
-			res1.ExecutedMovement.RightX,
-			res1.ExecutedMovement.LeftX,
-			res2.ExecutedMovement.Y,
-			time.Resolve(
-				StretcherUtils.GetMaxSpeedTime(max, StretcherConfig), 
-				StretcherUtils.GetMinSpeedTime(min, isLinearMode, StretcherConfig),
-				StretcherConfig), isLinearMode
-			)
-		);
-		
-		// reset OverrideStretcherConfig to ensure future movements
-		// use the default configuration from the configuration manager
-		OverrideStretcherConfig = null;
-		
-		return res;
+			// override configuration to guarantee successful execution
+			OverrideStretcherConfig = config;
+
+			// execute the movement on the real stretcher with the validated parameters from the simulation
+			res = Move(
+				Distance.FromSteps(res.ExecutedMovement.RightX),
+				Distance.FromSteps(res.ExecutedMovement.LeftX),
+				Distance.FromSteps(res.ExecutedMovement.Y),
+				time,
+				isLinearMode
+			);
+
+			// reset OverrideStretcherConfig to ensure future movements
+			// use the default configuration from the configuration manager
+			OverrideStretcherConfig = null;
+			return res;
+		}
 	}
 
 	/// <summary>
