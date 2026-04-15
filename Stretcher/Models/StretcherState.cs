@@ -8,13 +8,20 @@ namespace Stretcher.Models;
 /// </summary>
 public record StretcherState(ISerialManager SerialManager)
 {
+	/// <summary>
+	///		The backing field for <see cref="OperationalState"/>. 
+	/// </summary>
 	private OperationalState _operationalState = OperationalState.Disconnected;
+
 	/// <summary>
 	///     The current <see cref="OperationalState"/> of the stretcher device.
 	/// </summary>
 	public OperationalState OperationalState {
 		get
 		{
+			if (SerialManager.IsConnected && _operationalState is OperationalState.Disconnected)
+				_operationalState = OperationalState.Connected;
+
 			if (SerialManager.IsConnected)
 				return _operationalState;
 
@@ -25,7 +32,7 @@ public record StretcherState(ISerialManager SerialManager)
 	}
 
 	/// <summary>
-	/// Gets or sets whether the membrane is currently mounted.
+	///		Indicates whether the membrane is currently mounted or not.
 	/// </summary>
 	public bool IsMembraneMounted { get; set; }
 }
