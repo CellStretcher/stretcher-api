@@ -33,7 +33,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	public StretcherState State { get; } = new(serialManager);
 
 	/// <summary>
-	///     Lock object used to synchronize access to _isMoveInProgress to prevent race conditions.
+	///     Lock object used to synchronize access to <see cref="State"/> to prevent race conditions.
 	/// </summary>
 	private readonly object _stateLock = new();
 
@@ -47,6 +47,11 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     the configuration manager's state.
 	/// </remarks>
 	public StretcherConfig? OverrideStretcherConfig { get; set; }
+
+	/// <summary>
+	///     Lock object used to synchronize access to <see cref="OverrideStretcherConfig"/> to prevent race conditions.
+	/// </summary>
+	private readonly object _overrideConfigLock = new();
 	
 	/// <summary>
 	///     Gets the current stretcher configuration from the configuration manager.
@@ -257,12 +262,12 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 
 	/// <summary>
 	///     Moves the arms by specified X and Y distances.
-	///
 	///		This method considers the current rotation of the stretcher.
 	/// </summary>
 	/// <param name="x">
 	///		The distance along the x-axis to move.
-	///		For Rotation = 0 positive x values move the arms away from the stretcher.
+	///		For Rotation = 0 positive x values move the right arm away from the center and the left arm
+	///		towards the center.
 	/// </param>
 	/// <param name="y">
 	///		The distance along the y-axis to move.
@@ -506,12 +511,25 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 		var leftXMovement = targetPositions.LeftArmX - MotorPositions.LeftArmX;
 		var yMovement = targetPositions.Y - MotorPositions.Y;
 
-		return Move(
-			Distance.FromSteps(rightXMovement),
-			Distance.FromSteps(leftXMovement),
-			Distance.FromSteps(yMovement),
-			time,
-			isLinearMode);
+		lock (_overrideConfigLock)
+		{
+			OverrideStretcherConfig = StretcherConfig with
+			{
+				AllowAsymmetricCompletion = true,
+				AutoCorrectInvalidMovements =  false
+			};
+
+			var res = Move(
+				Distance.FromSteps(rightXMovement),
+				Distance.FromSteps(leftXMovement),
+				Distance.FromSteps(yMovement),
+				time,
+				isLinearMode);
+
+			CheckForPositionNotReachableError(res);
+			OverrideStretcherConfig = null;
+			return res;
+		}
 	}
 
 	/// <summary>
@@ -522,12 +540,37 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///         The 100% reference point is set by calling <see cref="SetHundredPercent()"/> or <see cref="SetHundredPercent(int)"/>.
 	///     </para>
 	/// </remarks>
-	/// <returns>
-	///		A <see cref="MovementResult"/> indicating the validation and execution status of the command.
-	/// </returns>
-	public MovementResult GoTo(float stretchPercentage, Time time, bool isLinearMode = true)
+	/// <param name="stretchPercentage">
+	///     The target motor positions to move to, specified as a <see cref="MotorPositions"/> object.
+	/// </param>
+	/// <param name="time">The duration for the movement.</param>
+	/// <param name="isBalanced">Indicating if balanced stretching or contracting should be used.</param>
+	/// <param name="isLinearMode">
+	///     <c>true</c> for linear movement profile,
+	///     <c>false</c> for sinusoidal movement profile (default: <c>true</c>).
+	/// </param>
+	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
+	public MovementResult GoTo(float stretchPercentage, Time time, bool isBalanced, bool isLinearMode = true)
 	{
-		return Stretch(Distance.FromPercentage(stretchPercentage - GetCurrentStretchPercentage()), time, isLinearMode);
+		lock (_overrideConfigLock)
+		{
+			OverrideStretcherConfig = StretcherConfig with
+			{
+				AllowAsymmetricCompletion = true,
+				AutoCorrectInvalidMovements =  false
+			};
+
+			MovementResult res;
+			if (isBalanced)
+				res = StretchBalanced(
+					Distance.FromPercentage(stretchPercentage - GetCurrentStretchPercentage()), time, isLinearMode);
+			else
+				res = Stretch(Distance.FromPercentage(stretchPercentage - GetCurrentStretchPercentage()), time, isLinearMode);
+
+			CheckForPositionNotReachableError(res);
+			OverrideStretcherConfig = null;
+			return res;
+		}
 	}
 
 	/// <summary>
@@ -570,7 +613,11 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 		// even if the axes complete at different times.
 		var serialManager = new ValidationSerialManager();
 		var stretcher = new Stretcher(serialManager, _configManager);
-		var config = StretcherConfig with { AllowAsymmetricCompletion = true, AutoCorrectInvalidMovements =  true };
+		var config = StretcherConfig with
+		{
+			AllowAsymmetricCompletion = true,
+			AutoCorrectInvalidMovements =  false
+		};
 		
 		serialManager.SetUpStretcher(stretcher, config, MotorPositions);
 		
@@ -579,58 +626,57 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 		var movementForward = (currentYRatio - Math.Clamp(yRatio, 0, 1)) * 100;
 		
 		// simulate the movements on the validation stretcher
-		var res1 = stretcher.MoveLeft(Distance.FromPercentage(movementLeft), time, isLinearMode: isLinearMode);
-		var res2 = stretcher.MoveForward(Distance.FromPercentage(movementForward), time, isLinearMode);
-		
-		// if any of the movements failed due to position limits or distance constraints, return a not reachable error
-		if (res1.Errors.Concat(res2.Errors).Select( e => e.Error).Any(e => e is
-			    ValidationError.MinPositionExceeded or 
-			    ValidationError.MaxPositionExceeded or 
-			    ValidationError.MinDistanceExceeded))
-		{
-			var errors = res1.Errors.Concat(res2.Errors).ToList();
-			errors.Add((MovementComponent.BothArms, ValidationError.PositionNotReachable));
-			return MovementResult.Failure(errors);
-		}
-		
-		// determine the maximum and minimum movement across the axes
-		// to calculate appropriate timing for the movement command
-		var max = new List<int>
-		{
-			Math.Abs(res1.ExecutedMovement.RightX),
-			Math.Abs(res1.ExecutedMovement.LeftX),
-			Math.Abs(res2.ExecutedMovement.Y)
-		}.Max();
+		var res = stretcher.Move(
+			Distance.FromPercentage(-movementLeft),
+			Distance.FromPercentage(movementForward),
+			time,
+			isLinearMode: isLinearMode);
 
-		var minList = new List<int>
+		if (CheckForPositionNotReachableError(res))
+			return res;
+
+		lock (_overrideConfigLock)
 		{
-			Math.Abs(res1.ExecutedMovement.RightX),
-			Math.Abs(res1.ExecutedMovement.LeftX),
-			Math.Abs(res2.ExecutedMovement.Y)
-		}.Where(m => m != 0).ToList();
-		var min = minList.Count != 0 ? minList.Min() : 0;
-		
-		// override configuration to guarantee successful execution
-		OverrideStretcherConfig = config;
-		
-		// execute the movement on the real stretcher with the validated parameters from the simulation
-		var res = Move(
-			new Movement(
-			res1.ExecutedMovement.RightX,
-			res1.ExecutedMovement.LeftX,
-			res2.ExecutedMovement.Y,
-			time.Resolve(
-				StretcherUtils.GetMaxSpeedTime(max, StretcherConfig), 
-				StretcherUtils.GetMinSpeedTime(min, isLinearMode, StretcherConfig),
-				StretcherConfig), isLinearMode
-			)
-		);
-		
-		// reset OverrideStretcherConfig to ensure future movements
-		// use the default configuration from the configuration manager
-		OverrideStretcherConfig = null;
-		
-		return res;
+			// override configuration to guarantee successful execution
+			OverrideStretcherConfig = config;
+
+			// execute the movement on the real stretcher with the validated parameters from the simulation
+			res = Move(
+				Distance.FromSteps(res.ExecutedMovement.RightX),
+				Distance.FromSteps(res.ExecutedMovement.LeftX),
+				Distance.FromSteps(res.ExecutedMovement.Y),
+				time,
+				isLinearMode
+			);
+
+			// reset OverrideStretcherConfig to ensure future movements
+			// use the default configuration from the configuration manager
+			OverrideStretcherConfig = null;
+			return res;
+		}
+	}
+
+	/// <summary>
+	///		Checks a movement result for errors indicating that the target position is not reachable due to
+	///		position limits or distance constraints. If such errors are found, a
+	///		<see cref="ValidationError.PositionNotReachable"/> error is added.
+	/// </summary>
+	/// <param name="res">The <see cref="MovementResult"/> to be checked.</param>
+	/// <returns>
+	///		<c>true</c> if an <see cref="ValidationError.PositionNotReachable"/> error is detected,
+	///		otherwise <c>false</c>.
+	/// </returns>
+	private static bool CheckForPositionNotReachableError(MovementResult res)
+	{
+		if (!res.Errors.Select(e => e.Error).Any(e => e is
+			    ValidationError.MinPositionExceeded or
+			    ValidationError.MaxPositionExceeded or
+			    ValidationError.MinDistanceExceeded))
+			return false;
+
+		res.Errors.Add((MovementComponent.BothArms, ValidationError.PositionNotReachable));
+		return true;
+
 	}
 
 	/// <summary>
