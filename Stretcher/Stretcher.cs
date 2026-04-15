@@ -33,7 +33,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	public StretcherState State { get; } = new(serialManager);
 
 	/// <summary>
-	///     Lock object used to synchronize access to _isMoveInProgress to prevent race conditions.
+	///     Lock object used to synchronize access to <see cref="State"/> to prevent race conditions.
 	/// </summary>
 	private readonly object _stateLock = new();
 
@@ -47,6 +47,11 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     the configuration manager's state.
 	/// </remarks>
 	public StretcherConfig? OverrideStretcherConfig { get; set; }
+
+	/// <summary>
+	///     Lock object used to synchronize access to <see cref="OverrideStretcherConfig"/> to prevent race conditions.
+	/// </summary>
+	private readonly object _overrideConfigLock = new();
 	
 	/// <summary>
 	///     Gets the current stretcher configuration from the configuration manager.
@@ -506,12 +511,25 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 		var leftXMovement = targetPositions.LeftArmX - MotorPositions.LeftArmX;
 		var yMovement = targetPositions.Y - MotorPositions.Y;
 
-		return Move(
-			Distance.FromSteps(rightXMovement),
-			Distance.FromSteps(leftXMovement),
-			Distance.FromSteps(yMovement),
-			time,
-			isLinearMode);
+		lock (_overrideConfigLock)
+		{
+			OverrideStretcherConfig = StretcherConfig with
+			{
+				AllowAsymmetricCompletion = true,
+				AutoCorrectInvalidMovements =  false
+			};
+
+			var res = Move(
+				Distance.FromSteps(rightXMovement),
+				Distance.FromSteps(leftXMovement),
+				Distance.FromSteps(yMovement),
+				time,
+				isLinearMode);
+
+			CheckForPositionNotReachableError(res);
+			OverrideStretcherConfig = null;
+			return res;
+		}
 	}
 
 	/// <summary>
@@ -631,6 +649,29 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 		OverrideStretcherConfig = null;
 		
 		return res;
+	}
+
+	/// <summary>
+	///		Checks a movement result for errors indicating that the target position is not reachable due to
+	///		position limits or distance constraints. If such errors are found, a
+	///		<see cref="ValidationError.PositionNotReachable"/> error is added.
+	/// </summary>
+	/// <param name="res">The <see cref="MovementResult"/> to be checked.</param>
+	/// <returns>
+	///		<c>true</c> if an <see cref="ValidationError.PositionNotReachable"/> error is detected,
+	///		otherwise <c>false</c>.
+	/// </returns>
+	private static bool CheckForPositionNotReachableError(MovementResult res)
+	{
+		if (!res.Errors.Select(e => e.Error).Any(e => e is
+			    ValidationError.MinPositionExceeded or
+			    ValidationError.MaxPositionExceeded or
+			    ValidationError.MinDistanceExceeded))
+			return false;
+
+		res.Errors.Add((MovementComponent.BothArms, ValidationError.PositionNotReachable));
+		return true;
+
 	}
 
 	/// <summary>
