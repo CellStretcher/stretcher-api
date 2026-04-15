@@ -27,14 +27,15 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	private readonly ISerialManager _serialManager = serialManager;
 
 	/// <summary>
-	///     Flag indicating whether a Move() command is currently being processed.
+	///		Represents the current state of the stretcher device,
+	///		including its operational state and whether the membrane is mounted.
 	/// </summary>
-	public bool IsMoveInProgress { get; private set; }
+	public StretcherState State { get; } = new(serialManager);
 
 	/// <summary>
 	///     Lock object used to synchronize access to _isMoveInProgress to prevent race conditions.
 	/// </summary>
-	private readonly object _lockObject = new();
+	private readonly object _stateLock = new();
 
 	/// <summary>
 	///     Allows temporary override of the stretcher configuration.
@@ -60,20 +61,6 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	public string Version { get; private set; } = "Unknown";
 	
 	/// <summary>
-	///		Indicates whether the stretcher has been initialized.
-	/// </summary>
-	public bool IsInitialized { get; private set; }
-
-	/// <summary>
-	///		Indicates whether the initial setup of the stretcher is complete.
-	///		This includes initialization and mounting the membrane.
-	/// </summary>
-	/// <remarks>
-	///		If <c>true</c>, the gap between the arms (with membrane brackets) will be validated. If <c>false</c> not.
-	/// </remarks>
-	public bool IsSetupComplete { get; set; }
-	
-	/// <summary>
 	///		The number of steps corresponding to 100%.
 	/// </summary> 
 	public int StepsInHundredPercent { get; private set; }
@@ -81,7 +68,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <summary>
 	///     The current motor positions.
 	/// </summary>
-	public MotorPositions MotorPositions { get; private set; }
+	public MotorPositions MotorPositions { get; internal set; }
 
 	/// <summary>
 	///     The current clockwise rotation of the stretcher in degree.
@@ -112,12 +99,12 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <returns>True if the lock was acquired, false if a movement is already in progress.</returns>
 	private bool TryAcquireLock()
 	{
-		lock (_lockObject)
+		lock (_stateLock)
 		{
-			if (IsMoveInProgress)
+			if (State.OperationalState is OperationalState.Moving or < OperationalState.Initialized)
 				return false;
 
-			IsMoveInProgress = true;
+			State.OperationalState = OperationalState.Moving;
 		}
 		return true;
 	}
@@ -126,15 +113,13 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     Releases the command lock, allowing the next Move() command to proceed.
 	/// </summary>
 	/// <remarks>
-	///     This method is called by HandleResponse when a 'R' or 'E' response is received
+	///     This method is called by HandleResponse when a 'R' response is received
 	///     indicating that the current movement command has completed.
 	/// </remarks>
 	private void ReleaseLock()
 	{
-		lock (_lockObject)
-		{
-				IsMoveInProgress = false;
-		}
+		if (State.OperationalState == OperationalState.Moving)
+			State.OperationalState = OperationalState.Initialized;
 	}
 	
 	/// <summary>
@@ -144,7 +129,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <param name="baudRate">The baud rate for the connection (default is 115200).</param>
 	public void Connect(string portName, int baudRate = 115200)
     {
-        _serialManager.Connect(portName, HandleResponse, baudRate);
+        _serialManager.Connect(this, portName, baudRate);
     }
 
 	/// <summary>
@@ -193,7 +178,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 		    return MovementResult.Failure([(MovementComponent.Device, ValidationError.StretcherAlreadyInUse)]);
 	    }
 
-	    var res = ValidationManager.ValidateMove(MotorPositions, movement, StretcherConfig, IsSetupComplete);
+	    var res = ValidationManager.ValidateMove(MotorPositions, movement, StretcherConfig, State.IsMembraneMounted);
 	    res.PlannedMovement = movement;
 
 	    if (res.Status is MovementResultStatus.Failure)
@@ -237,7 +222,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///		away from the center.
 	/// </param>
 	/// <param name="y">
-	///		The distance to move on the Y-axis. For positive values, the both arms move
+	///		The distance to move on the Y-axis. For positive values, both arms move
 	///		away from the stretcher.
 	/// </param>
 	/// <param name="time">The duration for the movement.</param>
@@ -534,7 +519,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// </summary>
 	/// <remarks>
 	///     <para>
-	///         The 100% reference point is set by calling <see cref="SetHundredPercent"/>.
+	///         The 100% reference point is set by calling <see cref="SetHundredPercent()"/> or <see cref="SetHundredPercent(int)"/>.
 	///     </para>
 	/// </remarks>
 	/// <returns>
@@ -553,7 +538,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     constraints. If validation fails due to position limits or distance constraints, a result
 	///     containing a <see cref="ValidationError.PositionNotReachable"/> error is returned without
 	///		executing the movement.
-	///     During execution, asymmetric completion and autocorrection is temporarily enabled to allow
+	///     During execution, asymmetric completion and autocorrection are temporarily enabled to allow
 	///		the X and Y axes to complete at different times, providing optimal movement control.
 	/// </remarks>
 	/// <param name="xRatio">
@@ -587,10 +572,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 		var stretcher = new Stretcher(serialManager, _configManager);
 		var config = StretcherConfig with { AllowAsymmetricCompletion = true, AutoCorrectInvalidMovements =  true };
 		
-		stretcher.OverrideStretcherConfig = config;
-		serialManager.Stretcher = stretcher;
-		stretcher.MotorPositions = MotorPositions;
-		stretcher.SetHundredPercent();
+		serialManager.SetUpStretcher(stretcher, config, MotorPositions);
 		
 		// calculate the required movement for each axis based on the target fractions and current ratios
 		var movementLeft = (Math.Clamp(xRatio, 0, 1) - currentXRatio) * 100;
@@ -741,18 +723,26 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 			case 's':
 			case 'A':
 			case 'R':
-				if (!IsInitialized)
-					IsInitialized = true;
+				if (responseType == 's' && newPositions is { RightArmX: 0, LeftArmX: 0, Y: 0 })
+				{
+					ApiLog.Log.Information("Status request indicates uninitialized device.");
+					State.OperationalState = OperationalState.Connected;
+					break;
+				}
+
+				if (State.OperationalState is OperationalState.Connected)
+					State.OperationalState = OperationalState.Initialized;
 
 				MotorPositions = newPositions;
 				DataUpdateHandler?.Invoke();
 				break;
 			case 'E':
 				ErrorHandler?.Invoke("The stretcher reported an error and must be re-initialized.");
+				State.OperationalState = OperationalState.Connected;
 				break;
 		}
 
-		if (responseType is 'R' or 'E')
+		if (responseType is 'R')
 			ReleaseLock();
 	}
 
@@ -762,9 +752,27 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <remarks>
 	///		This value is used to resolve percentage-based distances to absolute steps in movement commands.
 	/// </remarks>
-	public void SetHundredPercent()
+	/// <returns>
+	///     The number of steps calculated as the 100% reference point.
+	/// </returns>
+	public int SetHundredPercent()
 	{
-		StepsInHundredPercent = GetStretchableSteps();
+		var steps = GetStretchableSteps();
+		StepsInHundredPercent = steps;
+		return steps;
+	}
+
+	/// <summary>
+	///		Sets the number of steps corresponding to 100% stretch to a specific value.
+	///		This value is then used as the 100 % reference point.
+	/// </summary>
+	/// <remarks>
+	///		This value is used to resolve percentage-based distances to absolute steps in movement commands.
+	/// </remarks>
+	/// <param name="steps"></param>
+	public void SetHundredPercent(int steps)
+	{
+		StepsInHundredPercent = steps;
 	}
 
 	/// <summary>
@@ -772,7 +780,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// </summary>
 	/// <remarks>
 	///     <para>
-	///         The 100% reference point is set by calling <see cref="SetHundredPercent"/>.
+	///         The 100% reference point is set by calling <see cref="SetHundredPercent()"/> or <see cref="SetHundredPercent(int)"/>.
 	///     </para>
 	/// </remarks>
 	/// <returns>

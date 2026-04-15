@@ -23,26 +23,68 @@ public class SerialManager : IDisposable, ISerialManager
     ///     A value indicating whether the serial port is currently connected.
     /// </summary>
     /// <value>
-    ///     `true` if the serial port is open; otherwise, `false`.
+    ///     <c>true</c> if the serial port is open; otherwise, <c>false</c>.
     /// </value>
     public bool IsConnected => _serialPort?.IsOpen ?? false;
 
+    /// <summary>
+    ///     A lock object used to synchronize access to the response buffer.
+    /// </summary>
     private readonly object _responseBufferLock = new();
+
+    /// <summary>
+    ///     A buffer that accumulates incoming data from the serial port.
+    ///     This buffer is used to assemble complete protocol frames.
+    /// </summary>
     private readonly StringBuilder _responseBuffer = new();
+
+    /// <summary>
+    ///     A lock object used to synchronize lifecycle operations such as connecting,
+    ///     disconnecting, and managing the serial port state.
+    /// </summary>
     private readonly object _lifecycleLock = new();
+
+    /// <summary>
+    ///     A cancellation token source used to signal and manage the termination
+    ///     of the background read loop.
+    /// </summary>
     private CancellationTokenSource? _readCts;
+
+    /// <summary>
+    ///     A task representing the background read loop that continuously reads
+    ///     data from the serial port.
+    /// </summary>
     private Task? _readTask;
+
+    /// <summary>
+    ///     The maximum number of characters that can be stored in the response buffer.
+    ///     If this limit is exceeded, the buffer is cleared to prevent memory issues.
+    /// </summary>
     private const int MaxBufferedResponseChars = 8192;
-    private Action<char, MotorPositions, string> ResponseCallback { get; set; } = (_, _, _) => { };
+
+    /// <summary>
+    ///     A timer used to monitor timeouts for specific operations, such as detecting
+    ///     unresponsiveness or disconnection of the stretcher.
+    /// </summary>
+    private Timer? _timeoutTimer;
+
+    /// <summary>
+    ///     The timestamp of the last received frame from the serial port.
+    ///     Used to calculate timeouts and detect communication issues.
+    /// </summary>
+    private DateTime _lastFrameReceivedTime;
+
+    /// <summary>
+    ///     The stretcher instance associated with this serial manager.
+    /// </summary>
+    private Stretcher? Stretcher { get; set; }
 
     /// <summary>
     ///     Establishes a connection to a serial port with the specified port name and baud rate.
     /// </summary>
+    /// <param name="stretcher">The stretcher using this serial manager.</param>
     /// <param name="portName">
     ///     The name of the serial port to connect to (e.g., "COM1", "/dev/tty").
-    /// </param>
-    /// <param name="responseCallback">
-    ///     The callback that will be invoked when the stretcher receives a message.
     /// </param>
     /// <param name="baudRate">
     ///     The baud rate for the connection. Defaults to 115200 if not specified.
@@ -53,7 +95,7 @@ public class SerialManager : IDisposable, ISerialManager
     /// <exception cref="System.Exception">
     ///     Thrown when an error occurs while attempting to open the serial port.
     /// </exception>
-    void ISerialManager.Connect(string portName, Action<char, MotorPositions, string> responseCallback, int baudRate)
+    void ISerialManager.Connect(Stretcher stretcher, string portName, int baudRate)
     {
         lock (_lifecycleLock)
         {
@@ -65,7 +107,7 @@ public class SerialManager : IDisposable, ISerialManager
 
             try
             {
-                ResponseCallback = responseCallback;
+                Stretcher = stretcher;
                 _serialPort = new SerialPort(portName, baudRate);
                 _serialPort.Open();
 
@@ -113,7 +155,7 @@ public class SerialManager : IDisposable, ISerialManager
         try
         {
             cts.Cancel();
-            task?.Wait(TimeSpan.FromSeconds(1));
+            task?.Wait(TimeSpan.FromMilliseconds(250));
         }
         catch (Exception ex)
         {
@@ -224,9 +266,14 @@ public class SerialManager : IDisposable, ISerialManager
             if (rawFrame.Length == 0)
                 continue;
 
-            // The protocol defines frames as starting with the STX character (`\u0002`).
-            if (rawFrame[0] == '\u0002')
-                rawFrame = rawFrame[1..];
+            // Remove all leading control characters (UTF-16 < 32) and
+            // question marks (are sometimes sent by the stretcher).
+            var startIndex = 0;
+
+            while (startIndex < rawFrame.Length && (rawFrame[startIndex] < 32 || rawFrame[startIndex] == '?'))
+                startIndex++;
+
+            rawFrame = startIndex < rawFrame.Length ? rawFrame[startIndex..] : string.Empty;
 
             if (!string.IsNullOrWhiteSpace(rawFrame))
                 frames.Add(rawFrame);
@@ -269,6 +316,7 @@ public class SerialManager : IDisposable, ISerialManager
         }
 
         ApiLog.Log.Debug("Received data from device: {0}", data);
+        _lastFrameReceivedTime = DateTime.UtcNow;
 
         var messageType = data[0];
         switch (messageType)
@@ -277,7 +325,7 @@ public class SerialManager : IDisposable, ISerialManager
             case 'v':
                 var version = data.Length > 1 ? data[1..].Trim() : string.Empty;
                 ApiLog.Log.Information("Device version: {0}", version);
-                ResponseCallback(messageType, default, version);
+                Stretcher?.HandleResponse(messageType, default, version);
                 break;
             // status response
             case 's':
@@ -299,7 +347,7 @@ public class SerialManager : IDisposable, ISerialManager
                     var leftArm = int.Parse(motorPositions[1], CultureInfo.InvariantCulture);
                     var yAxis = int.Parse(motorPositions[2], CultureInfo.InvariantCulture);
 
-                    ResponseCallback(messageType, new MotorPositions(rightArm, leftArm, yAxis), string.Empty);
+                    Stretcher?.HandleResponse(messageType, new MotorPositions(rightArm, leftArm, yAxis), string.Empty);
                 }
                 catch (Exception)
                 {
@@ -309,7 +357,7 @@ public class SerialManager : IDisposable, ISerialManager
             // error notification
             case 'E':
                 ApiLog.Log.Fatal("The stretcher reported an error: {0}", data);
-                ResponseCallback(messageType, default, string.Empty);
+                Stretcher?.HandleResponse(messageType, default, string.Empty);
                 break;
         }
     }
@@ -326,11 +374,45 @@ public class SerialManager : IDisposable, ISerialManager
         ApiLog.Log.Debug("Sending message: {message}", message);
         lock (_lifecycleLock)
         {
-            if (_serialPort is null  || !IsConnected)
-                throw new InvalidOperationException("Serial port not initialized or connected.");
-
+            if (_serialPort is null || !IsConnected)
+            {
+                ApiLog.Log.Error(
+                    "The message could not be sent because the serial port has not been initialized or is not connected.");
+                return;
+            }
             // The message is wrapped with start (`\u0002`) and end (`\u0003`) markers as per protocol.
-            _serialPort.Write("\u0002" + message + "\u0003");
+            try
+            {
+                _serialPort?.Write("\u0002" + message + "\u0003");
+            }
+            catch (Exception e)
+            {
+                ApiLog.Log.Error("Error while writing message to serial port. Exception: {Error}", e.Message);
+            }
+
+            // If the message is a movement command (starts with 'M'), a timeout is used to detect
+            // if the stretcher is disconnected or unresponsive.
+            if (!message.StartsWith('M'))
+                return;
+
+            var timeout = TimeSpan.FromMilliseconds(250);
+
+            _timeoutTimer?.Dispose();
+            _timeoutTimer = new Timer(_ =>
+            {
+                if (Stretcher?.State.OperationalState != OperationalState.Moving)
+                {
+                    _timeoutTimer?.Dispose();
+                    _timeoutTimer = null;
+                    return;
+                }
+
+                if (DateTime.UtcNow - _lastFrameReceivedTime <= timeout)
+                    return;
+
+                ApiLog.Log.Error("No response received within timeout period after sending message: {Message}", message);
+                ((ISerialManager)this).Close();
+            }, null, timeout, TimeSpan.FromMilliseconds(100));
         }
     }
 
@@ -341,6 +423,9 @@ public class SerialManager : IDisposable, ISerialManager
     {
         lock (_lifecycleLock)
         {
+            _timeoutTimer?.Dispose();
+            _timeoutTimer = null;
+
             StopReadLoop();
 
             if (_serialPort is { IsOpen: true })
@@ -350,12 +435,16 @@ public class SerialManager : IDisposable, ISerialManager
 
             _serialPort?.Dispose();
             _serialPort = null;
+
             lock (_responseBufferLock)
             {
                 _responseBuffer.Clear();
             }
 
-            ResponseCallback = (_, _, _) => { };
+            if (Stretcher != null)
+                Stretcher.State.OperationalState = OperationalState.Disconnected;
+
+            Stretcher = null;
             ApiLog.Log.Information("Serial port closed.");
         }
     }
@@ -368,14 +457,23 @@ public class SerialManager : IDisposable, ISerialManager
     {
         lock (_lifecycleLock)
         {
+            _timeoutTimer?.Dispose();
+            _timeoutTimer = null;
+
             StopReadLoop();
+
             _serialPort?.Dispose();
             _serialPort = null;
+
             lock (_responseBufferLock)
             {
                 _responseBuffer.Clear();
             }
-            ResponseCallback = (_, _, _) => { };
+
+            if (Stretcher != null)
+                Stretcher.State.OperationalState = OperationalState.Disconnected;
+
+            Stretcher = null;
             GC.SuppressFinalize(this);
         }
     }

@@ -1,6 +1,4 @@
-﻿using Stretcher.Models;
-
-namespace Stretcher.Manager;
+﻿namespace Stretcher.Manager;
 
 /// <summary>
 ///     Interface for managing serial communication.
@@ -30,11 +28,8 @@ public interface ISerialManager
     /// <summary>
     ///     Establishes a serial connection with the specified port name and baud rate.
     /// </summary>
+    /// <param name="stretcher">The stretcher using the serial manager</param>
     /// <param name="portName">The name of the serial port to connect to.</param>
-    /// <param name="updateCallback">
-    ///     Callback invoked when a response was parsed.
-    ///     Parameters: response type, new motor positions, version string.
-    /// </param>
     /// <param name="baudRate">The baud rate for the connection. Default is 115200.</param>
-    internal void Connect(string portName, Action<char, MotorPositions, string> updateCallback, int baudRate = 115200);
+    internal void Connect(Stretcher stretcher, string portName, int baudRate = 115200);
 }

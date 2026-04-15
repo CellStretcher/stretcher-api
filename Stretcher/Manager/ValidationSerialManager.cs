@@ -29,7 +29,7 @@ public class ValidationSerialManager : ISerialManager
     /// <remarks>
     ///     For this implementation, this flag can be manually set.
     /// </remarks>
-    public bool IsConnected { get; set; }
+    public bool IsConnected { get; set; } = true;
 
     /// <summary>
     ///     Processes a movement message and updates the motor positions accordingly.
@@ -66,6 +66,23 @@ public class ValidationSerialManager : ISerialManager
     }
 
     /// <summary>
+    ///     Sets up the stretcher with the provided configuration and motor positions.
+    ///     This method is used to initialize the stretcher state for validation purposes.
+    /// </summary>
+    /// <param name="stretcher">The <see cref="Stretcher"/> used.</param>
+    /// <param name="config">The <see cref="Models.StretcherConfig"/> the stretcher should use.</param>
+    /// <param name="motorPositions">The <see cref="Models.MotorPositions"/> the stretcher is set to.</param>
+    public void SetUpStretcher(Stretcher stretcher, StretcherConfig config, MotorPositions motorPositions)
+    {
+        Stretcher = stretcher;
+
+        Stretcher.OverrideStretcherConfig = config;
+        Stretcher.State.OperationalState = OperationalState.Initialized;
+        Stretcher.MotorPositions = motorPositions;
+        stretcher.SetHundredPercent();
+    }
+
+    /// <summary>
     ///     Closes the serial connection (no-op for test implementation).
     /// </summary>
     /// <remarks>
@@ -81,12 +98,12 @@ public class ValidationSerialManager : ISerialManager
     /// </summary>
     /// <remarks>
     ///     This method is provided for compatibility with the <see cref="ISerialManager" /> interface
-    ///     but does nothing in the this implementation since no actual serial port communication occurs.
+    ///     but does nothing in this implementation since no actual serial port communication occurs.
     /// </remarks>
+    /// <param name="stretcher">The stretcher using this serial manager.</param>
     /// <param name="portName">The name of the serial port (ignored in test implementation).</param>
-    /// <param name="updateCallback">The callback handler for serial data reception.</param>
     /// <param name="baudRate">The baud rate for the connection (ignored in test implementation, default: 115200).</param>
-    public void Connect(string portName, Action<char, MotorPositions, string> updateCallback, int baudRate = 115200)
+    public void Connect(Stretcher stretcher, string portName, int baudRate = 115200)
     {
     }
 }
