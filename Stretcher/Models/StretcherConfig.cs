@@ -178,7 +178,7 @@ public record StretcherConfig
     /// <remarks>
     ///     This is a firmware limitation (2^16) and is used to validate time parameters and time base calculations.
     /// </remarks>
-    [Range(1, int.MaxValue)]
+    [Range(0, int.MaxValue)]
     public int FirmwareOverflowValue { get; set; } = 65536;
 
     /// <summary>
