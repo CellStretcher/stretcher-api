@@ -1,10 +1,9 @@
-﻿using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
-using Newtonsoft.Json.Schema;
+using Newtonsoft.Json;
+using NJsonSchema;
+using NJsonSchema.NewtonsoftJson.Generation;
 using Stretcher.Constant;
 using Stretcher.Models;
 using Stretcher.Utils;
-using JsonSchema = Stretcher.Constant.JsonSchema;
 
 namespace Stretcher.Manager;
 
@@ -15,18 +14,30 @@ namespace Stretcher.Manager;
 public class ConfigManager
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="ConfigManager" /> class.
-    ///     Loads the configuration during initialization.
+    ///     JSON schema generated from <see cref="StretcherConfig"/> used to validate
+    ///     configuration files on load and before saving.
     /// </summary>
-    public ConfigManager()
+    private static readonly JsonSchema StretcherConfigSchema = NewtonsoftJsonSchemaGenerator.FromType<StretcherConfig>(
+        new NewtonsoftJsonSchemaGeneratorSettings { SerializerSettings = JsonConfig.SerializerSettings });
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="ConfigManager" /> class and loads the
+    ///     configuration from the given path during initialization.
+    /// </summary>
+    /// <param name="path">
+    ///     Path to the JSON configuration file. Defaults to <c>config/stretcher_api_config.json</c>.
+    ///     If the file does not exist or fails schema validation, a default <see cref="StretcherConfig"/> is used.
+    /// </param>
+    public ConfigManager(string path = "config/stretcher_api_config.json")
     {
+        ConfigFilePath = path;
         StretcherConfig = LoadConfig();
     }
 
     /// <summary>
     ///     The file path of the configuration file.
     /// </summary>
-    private static string ConfigFilePath => "config/stretcher_api_config.json";
+    private string ConfigFilePath { get; }
 
     /// <summary>
     ///     The current Stretcher configuration.
@@ -52,22 +63,11 @@ public class ConfigManager
     {
         var configJson = JsonConvert.SerializeObject(config, JsonConfig.SerializerSettings);
 
-        try
+        var errors = StretcherConfigSchema.Validate(configJson);
+        if (errors.Count > 0)
         {
-            if (!JObject.Parse(configJson).IsValid(JsonSchema.StretcherConfigSchema))
-            {
-                ApiLog.Log.Warning("Tried to save invalid stretcher config file.");
-                throw new ArgumentException("Invalid stretcher config.");
-            }
-        }
-        catch (ArgumentException)
-        {
-            throw;
-        }
-        catch (Exception e)
-        {
-            ApiLog.Log.Error(e, "Error validating stretcher config before saving.");
-            throw;
+            ApiLog.Log.Warning("Tried to save invalid stretcher config: {Errors}", errors);
+            throw new ArgumentException("Invalid stretcher config.");
         }
 
         try
@@ -88,7 +88,7 @@ public class ConfigManager
     ///     If the file does not exist or is invalid, loads the default configuration.
     /// </summary>
     /// <returns>The loaded <see cref="Models.StretcherConfig" />.</returns>
-    private static StretcherConfig LoadConfig()
+    private StretcherConfig LoadConfig()
     {
         var defaultConfig = new StretcherConfig();
         if (!File.Exists(ConfigFilePath))
@@ -103,13 +103,16 @@ public class ConfigManager
         {
             var configFile = File.ReadAllText(ConfigFilePath);
 
-            if (JObject.Parse(configFile).IsValid(JsonSchema.StretcherConfigSchema))
+            var errors = StretcherConfigSchema.Validate(configFile);
+            if (errors.Count == 0)
                 return JsonConvert.DeserializeObject<StretcherConfig>(
                     configFile,
                     JsonConfig.SerializerSettings
                 ) ?? defaultConfig;
-            ApiLog.Log.Warning("Invalid stretcher config file found at {Path}. Loading default configuration.",
-                ConfigFilePath);
+
+            ApiLog.Log.Warning(
+                "Invalid stretcher config file found at {Path}. Loading default configuration. Errors: {Errors}",
+                ConfigFilePath, errors);
 
             return defaultConfig;
         }
