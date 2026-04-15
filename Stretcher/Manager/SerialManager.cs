@@ -33,16 +33,30 @@ public class SerialManager : IDisposable, ISerialManager
     private CancellationTokenSource? _readCts;
     private Task? _readTask;
     private const int MaxBufferedResponseChars = 8192;
-    private Action<char, MotorPositions, string> ResponseCallback { get; set; } = (_, _, _) => { };
+
+    /// <summary>
+    ///     A timer used to monitor timeouts for specific operations, such as detecting
+    ///     unresponsiveness or disconnection of the stretcher.
+    /// </summary>
+    private Timer? _timeoutTimer;
+
+    /// <summary>
+    ///     The timestamp of the last received frame from the serial port.
+    ///     Used to calculate timeouts and detect communication issues.
+    /// </summary>
+    private DateTime _lastFrameReceivedTime;
+
+    /// <summary>
+    ///     The stretcher instance associated with this serial manager.
+    /// </summary>
+    private Stretcher? Stretcher { get; set; }
 
     /// <summary>
     ///     Establishes a connection to a serial port with the specified port name and baud rate.
     /// </summary>
+    /// <param name="stretcher">The stretcher using this serial manager</param>
     /// <param name="portName">
     ///     The name of the serial port to connect to (e.g., "COM1", "/dev/tty").
-    /// </param>
-    /// <param name="responseCallback">
-    ///     The callback that will be invoked when the stretcher receives a message.
     /// </param>
     /// <param name="baudRate">
     ///     The baud rate for the connection. Defaults to 115200 if not specified.
@@ -65,7 +79,7 @@ public class SerialManager : IDisposable, ISerialManager
 
             try
             {
-                ResponseCallback = responseCallback;
+                Stretcher = stretcher;
                 _serialPort = new SerialPort(portName, baudRate);
                 _serialPort.Open();
 
@@ -282,7 +296,7 @@ public class SerialManager : IDisposable, ISerialManager
             case 'v':
                 var version = data.Length > 1 ? data[1..].Trim() : string.Empty;
                 ApiLog.Log.Information("Device version: {0}", version);
-                ResponseCallback(messageType, default, version);
+                Stretcher?.HandleResponse(messageType, default, version);
                 break;
             // status response
             case 's':
@@ -304,7 +318,7 @@ public class SerialManager : IDisposable, ISerialManager
                     var leftArm = int.Parse(motorPositions[1], CultureInfo.InvariantCulture);
                     var yAxis = int.Parse(motorPositions[2], CultureInfo.InvariantCulture);
 
-                    ResponseCallback(messageType, new MotorPositions(rightArm, leftArm, yAxis), string.Empty);
+                    Stretcher?.HandleResponse(messageType, new MotorPositions(rightArm, leftArm, yAxis), string.Empty);
                 }
                 catch (Exception)
                 {
@@ -314,7 +328,7 @@ public class SerialManager : IDisposable, ISerialManager
             // error notification
             case 'E':
                 ApiLog.Log.Fatal("The stretcher reported an error: {0}", data);
-                ResponseCallback(messageType, default, string.Empty);
+                Stretcher?.HandleResponse(messageType, default, string.Empty);
                 break;
         }
     }

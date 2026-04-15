@@ -144,7 +144,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <param name="baudRate">The baud rate for the connection (default is 115200).</param>
 	public void Connect(string portName, int baudRate = 115200)
     {
-        _serialManager.Connect(portName, HandleResponse, baudRate);
+        _serialManager.Connect(this, portName, baudRate);
     }
 
 	/// <summary>
@@ -587,10 +587,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 		var stretcher = new Stretcher(serialManager, _configManager);
 		var config = StretcherConfig with { AllowAsymmetricCompletion = true, AutoCorrectInvalidMovements =  true };
 		
-		stretcher.OverrideStretcherConfig = config;
-		serialManager.Stretcher = stretcher;
-		stretcher.MotorPositions = MotorPositions;
-		stretcher.SetHundredPercent();
+		serialManager.SetUpStretcher(stretcher, config, MotorPositions);
 		
 		// calculate the required movement for each axis based on the target fractions and current ratios
 		var movementLeft = (Math.Clamp(xRatio, 0, 1) - currentXRatio) * 100;
