@@ -1,4 +1,5 @@
-﻿using Newtonsoft.Json;
+﻿using System.ComponentModel.DataAnnotations;
+using Newtonsoft.Json;
 
 namespace Stretcher.Models;
 
@@ -25,6 +26,7 @@ public record StretcherConfig
     /// <remarks>
     ///     Physical limit should be 20000, but set to 19750 to provide a safety margin.
     /// </remarks>
+    [Range(0, int.MaxValue)]
     public int LeftArmXMax { get; set; } = 19750;
 
     /// <summary>
@@ -33,6 +35,7 @@ public record StretcherConfig
     /// <remarks>
     ///     Physical limit should be 20000, but set to 19750 to provide a safety margin.
     /// </remarks>
+    [Range(0, int.MaxValue)]
     public int LeftArmXMin { get; set; } = 250;
 
     /// <summary>
@@ -41,6 +44,7 @@ public record StretcherConfig
     /// <remarks>
     ///     Physical limit should be 20000, but set to 19750 to provide a safety margin.
     /// </remarks>
+    [Range(0, int.MaxValue)]
     public int RightArmXMax { get; set; } = 19750;
 
     /// <summary>
@@ -49,6 +53,7 @@ public record StretcherConfig
     /// <remarks>
     ///     Physical limit should be 0, but set to 250 to provide a safety margin.
     /// </remarks>
+    [Range(0, int.MaxValue)]
     public int RightArmXMin { get; set; } = 250;
 
     /// <summary>
@@ -57,7 +62,8 @@ public record StretcherConfig
     /// <remarks>
     ///     Physical limit might be 1870, but set to 1820 to provide a safety margin.
     /// </remarks>
-    public int YMax { get; set; } = 1770;
+    [Range(0, int.MaxValue)]
+    public int YMax { get; set; } = 1720;
 
     /// <summary>
     ///     Lower limit for the Y axis (minimum Y position).
@@ -65,12 +71,14 @@ public record StretcherConfig
     /// <remarks>
     ///     Physical limit should be 0, but set to 50 to provide a safety margin.
     /// </remarks>
-    public int YMin { get; set; } = 100;
+    [Range(0, int.MaxValue)]
+    public int YMin { get; set; } = 150;
     
     /// <summary>
     ///    Minimum sum of both arms positions in steps.
     ///    This value prevents the two arm mounts from colliding on the rail.
     /// </summary>
+    [Range(0, int.MaxValue)]
     public int MinDistanceBetweenArmMounts { get; set; } = 1500;
 
     /// <summary>
@@ -79,6 +87,7 @@ public record StretcherConfig
     /// <remarks>
     ///     This value is based on manual testing and measurement.
     /// </remarks>
+    [Range(0.0, double.MaxValue)]
     public float MicrometersPerStep { get; set; } = 3.15942f;
 
     /// <summary>
@@ -98,6 +107,7 @@ public record StretcherConfig
     /// <remarks>
     ///     This value is based on manual measurement and the usage of <see cref="MicrometersPerStep" />.
     /// </remarks>
+    [Range(0, int.MaxValue)]
     public float GapBetweenArmsRange { get; set; } = 14907.3f;
 
     /// <summary>
@@ -106,6 +116,7 @@ public record StretcherConfig
     /// <remarks>
     ///     This value is used to determine the acceptable range for the gap between the arms.
     /// </remarks>
+    [Range(0, int.MaxValue)]
     public float GapThreshold { get; set; } = 5000f;
 
     /// <summary>
@@ -115,6 +126,7 @@ public record StretcherConfig
     /// <remarks>
     ///     This value is based on manual measurement.
     /// </remarks>
+    [Range(0, int.MaxValue)]
     public float LeftMembraneBracketSize { get; set; } = 13000f;
 
     /// <summary>
@@ -124,6 +136,7 @@ public record StretcherConfig
     /// <remarks>
     ///     This value is based on manual measurement.
     /// </remarks>
+    [Range(0, int.MaxValue)]
     public float RightMembraneBracketSize { get; set; } = 14000f;
 
     /// <summary>
@@ -165,6 +178,7 @@ public record StretcherConfig
     /// <remarks>
     ///     This is a firmware limitation (2^16) and is used to validate time parameters and time base calculations.
     /// </remarks>
+    [Range(1, int.MaxValue)]
     public int FirmwareOverflowValue { get; set; } = 65536;
 
     /// <summary>
@@ -175,6 +189,7 @@ public record StretcherConfig
     ///     minimum movement times and speed-related timing constraints.
     ///     Corresponds to the "Tst" value in the firmware.
     /// </remarks>
+    [Range(0.0, double.MaxValue)]
     public float FirmwareMinStepTime { get; set; } = 0.493f;
 
     /// <summary>
@@ -186,6 +201,7 @@ public record StretcherConfig
     ///     Derived from firmware implementation.
     ///     Corresponds to the "Tbase" value in the firmware.
     /// </remarks>
+    [Range(0.0, double.MaxValue)]
     public float FirmwareTimeBase { get; set; } = 0.0016f;
 
     /// <summary>
@@ -195,6 +211,7 @@ public record StretcherConfig
     ///     This is the base time value for linear motion profile calculations in the firmware.
     ///     In the firmware this value forms together with the time shift the time base for the timer between steps.
     /// </remarks>
+    [Range(0, int.MaxValue)]
     public int FirmwareLinearModeSpeedOffset { get; set; } = 290;
 
     /// <summary>
@@ -205,5 +222,6 @@ public record StretcherConfig
     ///     In the firmware this value is the maximum of values that form together with the
     ///     time shift the time base for the timer between steps.
     /// </remarks>
+    [Range(0, int.MaxValue)]
     public int FirmwareSinusoidalModeSpeedOffset { get; set; } = 400;
 }
