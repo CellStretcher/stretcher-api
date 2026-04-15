@@ -71,7 +71,7 @@ public class ValidationSerialManager : ISerialManager
     /// </summary>
     /// <param name="stretcher">The <see cref="Stretcher"/> used.</param>
     /// <param name="config">The <see cref="Models.StretcherConfig"/> the stretcher should use.</param>
-    /// <param name="motorPositions">The <see cref="Models.MotorPositions"/> the stretcher is set to</param>
+    /// <param name="motorPositions">The <see cref="Models.MotorPositions"/> the stretcher is set to.</param>
     public void SetUpStretcher(Stretcher stretcher, StretcherConfig config, MotorPositions motorPositions)
     {
         Stretcher = stretcher;
@@ -100,7 +100,7 @@ public class ValidationSerialManager : ISerialManager
     ///     This method is provided for compatibility with the <see cref="ISerialManager" /> interface
     ///     but does nothing in this implementation since no actual serial port communication occurs.
     /// </remarks>
-    /// <param name="stretcher">The stretcher using this serial manager</param>
+    /// <param name="stretcher">The stretcher using this serial manager.</param>
     /// <param name="portName">The name of the serial port (ignored in test implementation).</param>
     /// <param name="baudRate">The baud rate for the connection (ignored in test implementation, default: 115200).</param>
     public void Connect(Stretcher stretcher, string portName, int baudRate = 115200)

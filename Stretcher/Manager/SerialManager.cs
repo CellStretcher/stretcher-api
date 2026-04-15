@@ -82,7 +82,7 @@ public class SerialManager : IDisposable, ISerialManager
     /// <summary>
     ///     Establishes a connection to a serial port with the specified port name and baud rate.
     /// </summary>
-    /// <param name="stretcher">The stretcher using this serial manager</param>
+    /// <param name="stretcher">The stretcher using this serial manager.</param>
     /// <param name="portName">
     ///     The name of the serial port to connect to (e.g., "COM1", "/dev/tty").
     /// </param>
