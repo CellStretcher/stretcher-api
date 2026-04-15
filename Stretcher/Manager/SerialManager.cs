@@ -155,7 +155,7 @@ public class SerialManager : IDisposable, ISerialManager
         try
         {
             cts.Cancel();
-            task?.Wait(TimeSpan.FromSeconds(1));
+            task?.Wait(TimeSpan.FromMilliseconds(250));
         }
         catch (Exception ex)
         {
@@ -390,7 +390,7 @@ public class SerialManager : IDisposable, ISerialManager
                 ApiLog.Log.Error("Error while writing message to serial port. Exception: {Error}", e.Message);
             }
 
-            // If the message is a movement command (starts with 'M'), a timout is used to detect
+            // If the message is a movement command (starts with 'M'), a timeout is used to detect
             // if the stretcher is disconnected or unresponsive.
             if (!message.StartsWith('M'))
                 return;
@@ -423,6 +423,9 @@ public class SerialManager : IDisposable, ISerialManager
     {
         lock (_lifecycleLock)
         {
+            _timeoutTimer?.Dispose();
+            _timeoutTimer = null;
+
             StopReadLoop();
 
             if (_serialPort is { IsOpen: true })
@@ -432,8 +435,6 @@ public class SerialManager : IDisposable, ISerialManager
 
             _serialPort?.Dispose();
             _serialPort = null;
-            _timeoutTimer?.Dispose();
-            _timeoutTimer = null;
 
             lock (_responseBufferLock)
             {
@@ -456,11 +457,13 @@ public class SerialManager : IDisposable, ISerialManager
     {
         lock (_lifecycleLock)
         {
-            StopReadLoop();
-            _serialPort?.Dispose();
-            _serialPort = null;
             _timeoutTimer?.Dispose();
             _timeoutTimer = null;
+
+            StopReadLoop();
+
+            _serialPort?.Dispose();
+            _serialPort = null;
 
             lock (_responseBufferLock)
             {
