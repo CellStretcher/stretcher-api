@@ -23,15 +23,43 @@ public class SerialManager : IDisposable, ISerialManager
     ///     A value indicating whether the serial port is currently connected.
     /// </summary>
     /// <value>
-    ///     `true` if the serial port is open; otherwise, `false`.
+    ///     <c>true</c> if the serial port is open; otherwise, <c>false</c>.
     /// </value>
     public bool IsConnected => _serialPort?.IsOpen ?? false;
 
+    /// <summary>
+    ///     A lock object used to synchronize access to the response buffer.
+    /// </summary>
     private readonly object _responseBufferLock = new();
+
+    /// <summary>
+    ///     A buffer that accumulates incoming data from the serial port.
+    ///     This buffer is used to assemble complete protocol frames.
+    /// </summary>
     private readonly StringBuilder _responseBuffer = new();
+
+    /// <summary>
+    ///     A lock object used to synchronize lifecycle operations such as connecting,
+    ///     disconnecting, and managing the serial port state.
+    /// </summary>
     private readonly object _lifecycleLock = new();
+
+    /// <summary>
+    ///     A cancellation token source used to signal and manage the termination
+    ///     of the background read loop.
+    /// </summary>
     private CancellationTokenSource? _readCts;
+
+    /// <summary>
+    ///     A task representing the background read loop that continuously reads
+    ///     data from the serial port.
+    /// </summary>
     private Task? _readTask;
+
+    /// <summary>
+    ///     The maximum number of characters that can be stored in the response buffer.
+    ///     If this limit is exceeded, the buffer is cleared to prevent memory issues.
+    /// </summary>
     private const int MaxBufferedResponseChars = 8192;
 
     /// <summary>
@@ -67,7 +95,7 @@ public class SerialManager : IDisposable, ISerialManager
     /// <exception cref="System.Exception">
     ///     Thrown when an error occurs while attempting to open the serial port.
     /// </exception>
-    void ISerialManager.Connect(string portName, Action<char, MotorPositions, string> responseCallback, int baudRate)
+    void ISerialManager.Connect(Stretcher stretcher, string portName, int baudRate)
     {
         lock (_lifecycleLock)
         {
@@ -288,6 +316,7 @@ public class SerialManager : IDisposable, ISerialManager
         }
 
         ApiLog.Log.Debug("Received data from device: {0}", data);
+        _lastFrameReceivedTime = DateTime.UtcNow;
 
         var messageType = data[0];
         switch (messageType)
@@ -345,11 +374,45 @@ public class SerialManager : IDisposable, ISerialManager
         ApiLog.Log.Debug("Sending message: {message}", message);
         lock (_lifecycleLock)
         {
-            if (_serialPort is null  || !IsConnected)
-                throw new InvalidOperationException("Serial port not initialized or connected.");
-
+            if (_serialPort is null || !IsConnected)
+            {
+                ApiLog.Log.Error(
+                    "The message could not be sent because the serial port has not been initialized or is not connected.");
+                return;
+            }
             // The message is wrapped with start (`\u0002`) and end (`\u0003`) markers as per protocol.
-            _serialPort.Write("\u0002" + message + "\u0003");
+            try
+            {
+                _serialPort?.Write("\u0002" + message + "\u0003");
+            }
+            catch (Exception e)
+            {
+                ApiLog.Log.Error("Error while writing message to serial port. Exception: {Error}", e.Message);
+            }
+
+            // If the message is a movement command (starts with 'M'), a timout is used to detect
+            // if the stretcher is disconnected or unresponsive.
+            if (!message.StartsWith('M'))
+                return;
+
+            var timeout = TimeSpan.FromMilliseconds(250);
+
+            _timeoutTimer?.Dispose();
+            _timeoutTimer = new Timer(_ =>
+            {
+                if (Stretcher?.State.OperationalState != OperationalState.Moving)
+                {
+                    _timeoutTimer?.Dispose();
+                    _timeoutTimer = null;
+                    return;
+                }
+
+                if (DateTime.UtcNow - _lastFrameReceivedTime <= timeout)
+                    return;
+
+                ApiLog.Log.Error("No response received within timeout period after sending message: {Message}", message);
+                ((ISerialManager)this).Close();
+            }, null, timeout, TimeSpan.FromMilliseconds(100));
         }
     }
 
@@ -369,6 +432,9 @@ public class SerialManager : IDisposable, ISerialManager
 
             _serialPort?.Dispose();
             _serialPort = null;
+            _timeoutTimer?.Dispose();
+            _timeoutTimer = null;
+
             lock (_responseBufferLock)
             {
                 _responseBuffer.Clear();
@@ -393,6 +459,9 @@ public class SerialManager : IDisposable, ISerialManager
             StopReadLoop();
             _serialPort?.Dispose();
             _serialPort = null;
+            _timeoutTimer?.Dispose();
+            _timeoutTimer = null;
+
             lock (_responseBufferLock)
             {
                 _responseBuffer.Clear();
