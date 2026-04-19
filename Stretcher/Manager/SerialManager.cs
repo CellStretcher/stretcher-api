@@ -75,6 +75,12 @@ public class SerialManager : IDisposable, ISerialManager
     private DateTime _lastFrameReceivedTime;
 
     /// <summary>
+    ///     A flag indicating whether a status response has been received
+    ///     from the stretcher after sending a status command.
+    /// </summary>
+    private bool StatusResponseReceived { get; set; }
+
+    /// <summary>
     ///     The stretcher instance associated with this serial manager.
     /// </summary>
     private Stretcher? Stretcher { get; set; }
@@ -329,6 +335,8 @@ public class SerialManager : IDisposable, ISerialManager
                 break;
             // status response
             case 's':
+                StatusResponseReceived = true;
+                break;
             // position updates during movement
             case 'A':
             // final position response after movement completion
@@ -340,7 +348,8 @@ public class SerialManager : IDisposable, ISerialManager
                     var motorPositions = payload.Split(';');
                     if (motorPositions.Length < 3)
                     {
-                        throw new IOException("Invalid motor positions format.");
+                        ApiLog.Log.Fatal("Invalid motor position response format: {0}", data);
+                        return;
                     }
 
                     var rightArm = int.Parse(motorPositions[0], CultureInfo.InvariantCulture);
@@ -366,10 +375,8 @@ public class SerialManager : IDisposable, ISerialManager
     ///     Sends a message to the connected device via the serial port.
     /// </summary>
     /// <param name="message"> The message to be sent. </param>
-    /// <exception cref="System.InvalidOperationException">
-    ///     Thrown if the serial port is not initialized.
-    /// </exception>
-    void ISerialManager.SendMessage(string message)
+    /// <param name="withTimeout">Indicates if the message should have a timeout, default is <c>true</c></param>
+    void ISerialManager.SendMessage(string message, bool withTimeout)
     {
         ApiLog.Log.Debug("Sending message: {message}", message);
         lock (_lifecycleLock)
@@ -390,27 +397,37 @@ public class SerialManager : IDisposable, ISerialManager
                 ApiLog.Log.Error("Error while writing message to serial port. Exception: {Error}", e.Message);
             }
 
-            // If the message is a movement command (starts with 'M'), a timeout is used to detect
+            // If the message is a movement or status command (starts with 'M' or 's'), a timeout is used to detect
             // if the stretcher is disconnected or unresponsive.
-            if (!message.StartsWith('M'))
+            var type = message.Length > 0 ? message[0] : '\0';
+            if (type is not ('M' or 's') || !withTimeout)
                 return;
+
+            if (type is 's')
+                StatusResponseReceived = false;
 
             var timeout = TimeSpan.FromMilliseconds(250);
 
             _timeoutTimer?.Dispose();
             _timeoutTimer = new Timer(_ =>
             {
-                if (Stretcher?.State.OperationalState != OperationalState.Moving)
+                switch (type)
                 {
-                    _timeoutTimer?.Dispose();
-                    _timeoutTimer = null;
-                    return;
+                    case 'M' when (Stretcher?.State.OperationalState is not OperationalState.Moving):
+                    case 's' when StatusResponseReceived:
+                        _timeoutTimer?.Dispose();
+                        _timeoutTimer = null;
+                        return;
+                    case 'M' when DateTime.UtcNow - _lastFrameReceivedTime <= timeout:
+                        return;
+                    case 'M':
+                        ApiLog.Log.Error("No response received within timeout period after sending message: {Message}", message);
+                        break;
+                    case 's':
+                        ApiLog.Log.Error("No status response received within timeout period after sending status command.");
+                        break;
                 }
 
-                if (DateTime.UtcNow - _lastFrameReceivedTime <= timeout)
-                    return;
-
-                ApiLog.Log.Error("No response received within timeout period after sending message: {Message}", message);
                 ((ISerialManager)this).Close();
             }, null, timeout, TimeSpan.FromMilliseconds(100));
         }

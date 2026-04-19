@@ -322,14 +322,32 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	}
 
 	/// <summary>
-	///     Sends a command to retrieve the current status of the device, including the positions of the arms.
+	///     Sends a command to retrieve the current status of the device.
 	/// </summary>
 	/// <remarks>
-	///		This method can be used to check whether the device is initialized.
+	///     Normally this method should be called with the default value for <paramref name="isHealthCheck"/>.
+	///     In this case the status command is sent and causes a timeout if no response is received.
+	///     The motor positions from the response will not be used to update the stretcher state, because
+	///     the y-axis values are sometimes incorrect, which could cause the stretcher to move into an
+	///		end stop during its next movement and require a reinitialization.
+	///     <para>
+	///         Using <c>false</c> must only be done in the <see cref="OperationalState.Connected"/> state.
+	///         The sole intent is to check whether the stretcher is already initialized after connecting,
+	///         as the response is used to update the stretcher state to the current position.
+	///         After calling this method, wait a short time (e.g. 100 ms) and then check whether the state
+	///         has transitioned to <see cref="OperationalState.Initialized"/> and the motor positions have
+	///         been updated from their default values. If not, the stretcher is uninitialized and
+	///         <see cref="Initialize"/> must be called before any movement commands can be executed.
+	///     </para>
 	/// </remarks>
-	public void GetStatus()
+	/// <param name="isHealthCheck">
+	///     If <c>true</c>, the response is treated as a health check and motor positions are not applied. If the stretcher
+	///		is not responsive, a timeout will occur and the state will be set to <see cref="OperationalState.Disconnected"/>.
+	///     If <c>false</c>, the response updates the stretcher state and motor positions. See the remarks section!
+	/// </param>
+	public void GetStatus(bool isHealthCheck = true)
 	{
-		_serialManager.SendMessage("s");
+		_serialManager.SendMessage(isHealthCheck ? "s" : "M;L;00000;00000;00000;00002", isHealthCheck);
 	}
 
 	/// <summary>
@@ -768,16 +786,8 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 				Version = version;
 				DataUpdateHandler?.Invoke();
 				break;
-			case 's':
 			case 'A':
 			case 'R':
-				if (responseType == 's' && newPositions is { RightArmX: 0, LeftArmX: 0, Y: 0 })
-				{
-					ApiLog.Log.Information("Status request indicates uninitialized device.");
-					State.OperationalState = OperationalState.Connected;
-					break;
-				}
-
 				if (State.OperationalState is OperationalState.Connected)
 					State.OperationalState = OperationalState.Initialized;
 
@@ -790,7 +800,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 				break;
 		}
 
-		if (responseType is 'R')
+		if (responseType is 'R' or 'E')
 			ReleaseLock();
 	}
 

@@ -43,7 +43,8 @@ public class ValidationSerialManager : ISerialManager
     ///     The movement message in the format "M;MODE;rightX;leftX;y;time"
     ///     where rightX, leftX, and y are position deltas.
     /// </param>
-    public void SendMessage(string message)
+    /// <param name="withTimeout">Indicates if the message should have a timeout, default is <c>true</c></param>
+    public void SendMessage(string message, bool withTimeout = true)
     {
         if (Stretcher == null)
             return;
