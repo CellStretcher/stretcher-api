@@ -271,7 +271,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// </param>
 	/// <param name="y">
 	///		The distance along the y-axis to move.
-	///		For Rotation = 0 positive y values move both arms towards the stretcher.
+	///		For Rotation = 0 positive y values move both arms away from the stretcher.
 	/// </param>
 	/// <param name="time">The duration for the movement.</param>
 	/// <param name="controlMode">
@@ -627,8 +627,10 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 		
 		// simulate the movements on the validation stretcher
 		var res = stretcher.Move(
-			Distance.FromPercentage(-movementLeft),
-			Distance.FromPercentage(movementForward),
+			Distance.FromSteps(Distance.FromPercentage(-movementLeft)
+				.Resolve(GetStretchableSteps())),
+			Distance.FromSteps(Distance.FromPercentage(-movementForward)
+				.Resolve(StretcherConfig.YMax - StretcherConfig.YMin)),
 			time,
 			isLinearMode: isLinearMode);
 
