@@ -343,7 +343,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <param name="isHealthCheck">
 	///     If <c>true</c>, the response is treated as a health check and motor positions are not applied. If the stretcher
 	///		is not responsive, a timeout will occur and the state will be set to <see cref="OperationalState.Disconnected"/>.
-	///     If <c>false</c>, the response updates the stretcher state and motor positions. See the remarks section!
+	///     If <c>false</c>, the response updates the stretcher state and motor positions. See the remarks section.
 	/// </param>
 	public void GetStatus(bool isHealthCheck = true)
 	{

@@ -18,7 +18,7 @@ public interface ISerialManager
     ///     Sends a message over the serial connection.
     /// </summary>
     /// <param name="message">The message to send.</param>
-    /// <param name="withTimeout">Indicates if the message should have a timeout, default is <c>true</c></param>
+    /// <param name="withTimeout">Indicates if the message should have a timeout, default is <c>true</c>.</param>
     internal void SendMessage(string message, bool withTimeout = true);
 
     /// <summary>

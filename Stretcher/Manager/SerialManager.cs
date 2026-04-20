@@ -383,7 +383,7 @@ public class SerialManager : IDisposable, ISerialManager
     ///     Sends a message to the connected device via the serial port.
     /// </summary>
     /// <param name="message"> The message to be sent. </param>
-    /// <param name="withTimeout">Indicates if the message should have a timeout, default is <c>true</c></param>
+    /// <param name="withTimeout">Indicates if the message should have a timeout, default is <c>true</c>.</param>
     void ISerialManager.SendMessage(string message, bool withTimeout)
     {
         ApiLog.Log.Debug("Sending message: {message}", message);
@@ -527,7 +527,9 @@ public class SerialManager : IDisposable, ISerialManager
     private void DisposeAllTimeoutTimers()
     {
         foreach (var timer in _timeoutTimers.Values)
+        {
             timer.Dispose();
+        }
 
         _timeoutTimers.Clear();
     }
