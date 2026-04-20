@@ -33,11 +33,6 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	public StretcherState State { get; } = new(serialManager);
 
 	/// <summary>
-	///     Lock object used to synchronize access to <see cref="State"/> to prevent race conditions.
-	/// </summary>
-	private readonly object _stateLock = new();
-
-	/// <summary>
 	///     Allows temporary override of the stretcher configuration.
 	/// </summary>
 	/// <remarks>
@@ -94,40 +89,6 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	public Action? DataUpdateHandler { get; set; }
 	
 	/// <summary>
-	///     Attempts to acquire the command lock for a Move() operation.
-	///     Returns true if no movement is currently in progress, false otherwise.
-	/// </summary>
-	/// <remarks>
-	///     If a movement is already in progress, this method returns false immediately.
-	///     The command should not proceed if this returns false.
-	/// </remarks>
-	/// <returns>True if the lock was acquired, false if a movement is already in progress.</returns>
-	private bool TryAcquireLock()
-	{
-		lock (_stateLock)
-		{
-			if (State.OperationalState is OperationalState.Moving or < OperationalState.Initialized)
-				return false;
-
-			State.OperationalState = OperationalState.Moving;
-		}
-		return true;
-	}
-
-	/// <summary>
-	///     Releases the command lock, allowing the next Move() command to proceed.
-	/// </summary>
-	/// <remarks>
-	///     This method is called by HandleResponse when a 'R' response is received
-	///     indicating that the current movement command has completed.
-	/// </remarks>
-	private void ReleaseLock()
-	{
-		if (State.OperationalState == OperationalState.Moving)
-			State.OperationalState = OperationalState.Initialized;
-	}
-	
-	/// <summary>
 	///     Connects to the device using the specified port name and baud rate.
 	/// </summary>
 	/// <param name="portName">The name of the serial port to connect to.</param>
@@ -178,9 +139,16 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
 	public MovementResult Move(Movement movement)
     {
-	    if (!TryAcquireLock())
+	    if (!State.TryBeginMove(out var observedState))
 	    {
-		    return MovementResult.Failure([(MovementComponent.Device, ValidationError.StretcherAlreadyInUse)]);
+		    if (observedState is OperationalState.Moving)
+		    {
+			    ApiLog.Log.Warning("Move rejected: stretcher is already moving .");
+			    return MovementResult.Failure([(MovementComponent.Device, ValidationError.StretcherAlreadyInUse)]);
+		    }
+
+		    ApiLog.Log.Warning("Move rejected: stretcher is {observedState}, not connected or not initialized.", observedState);
+		    return MovementResult.Failure([(MovementComponent.Device, ValidationError.NotConnectedOrNotInitialized)]);
 	    }
 
 	    var res = ValidationManager.ValidateMove(MotorPositions, movement, StretcherConfig, State.IsMembraneMounted);
@@ -190,14 +158,14 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
         {
             if (!StretcherConfig.AutoCorrectInvalidMovements)
             {
-                ReleaseLock();
+                State.EndMove();
                 return res;
             }
 
             res = ValidationManager.CorrectMovement(MotorPositions, movement, res, StretcherConfig);
             if (res.Status is MovementResultStatus.FailureDespiteCorrection or MovementResultStatus.CorrectionToNullMovement)
             {
-                ReleaseLock();
+                State.EndMove();
                 return res;
             }
 
@@ -788,20 +756,18 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 				break;
 			case 'A':
 			case 'R':
-				if (State.OperationalState is OperationalState.Connected)
-					State.OperationalState = OperationalState.Initialized;
-
+				State.SetInitializedIfConnected();
 				MotorPositions = newPositions;
 				DataUpdateHandler?.Invoke();
 				break;
 			case 'E':
 				ErrorHandler?.Invoke("The stretcher reported an error and must be re-initialized.");
-				State.OperationalState = OperationalState.Connected;
+				State.SetState(OperationalState.Connected);
 				break;
 		}
 
-		if (responseType is 'R' or 'E')
-			ReleaseLock();
+		if (responseType is 'R')
+			State.EndMove();
 	}
 
 	/// <summary>

@@ -571,8 +571,7 @@ public class SerialManager : IDisposable, ISerialManager
     /// </summary>
     private void Cleanup()
     {
-        if (Stretcher != null)
-            Stretcher.State.OperationalState = OperationalState.Disconnected;
+        Stretcher?.State.SetState(OperationalState.Disconnected);
 
         DisposeAllTimeoutTimers();
 

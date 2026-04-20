@@ -78,7 +78,7 @@ public class ValidationSerialManager : ISerialManager
         Stretcher = stretcher;
 
         Stretcher.OverrideStretcherConfig = config;
-        Stretcher.State.OperationalState = OperationalState.Initialized;
+        Stretcher.State.SetState(OperationalState.Initialized);
         Stretcher.MotorPositions = motorPositions;
         stretcher.SetHundredPercent();
     }
