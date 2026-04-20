@@ -63,10 +63,13 @@ public class SerialManager : IDisposable, ISerialManager
     private const int MaxBufferedResponseChars = 8192;
 
     /// <summary>
-    ///     A timer used to monitor timeouts for specific operations, such as detecting
-    ///     unresponsiveness or disconnection of the stretcher.
+    ///     Per-command-type timeout timers used to monitor unresponsiveness
+    ///     independently for each kind of outgoing message (e.g. 'M' for
+    ///     movement, 's' for status). Keyed by the leading character of the
+    ///     message so a status poll cannot cancel or be canceled by an
+    ///     in-flight movement timeout.
     /// </summary>
-    private Timer? _timeoutTimer;
+    private readonly Dictionary<char, Timer> _timeoutTimers = new();
 
     /// <summary>
     ///     The timestamp of the last received frame from the serial port.
@@ -75,10 +78,17 @@ public class SerialManager : IDisposable, ISerialManager
     private DateTime _lastFrameReceivedTime;
 
     /// <summary>
-    ///     A flag indicating whether a status response has been received
-    ///     from the stretcher after sending a status command.
+    ///     Lock guarding <see cref="_statusResponseStatus"/> transitions to
+    ///     avoid race conditions.
     /// </summary>
-    private bool StatusResponseReceived { get; set; }
+    private readonly object _statusResponseLock = new();
+
+    /// <summary>
+    ///     Lifecycle state of the most recent status request. A new status command is
+    ///     only written to the port while this is <see cref="StatusResponseStatus.NotSent"/>,
+    ///     which provides a simple rate limit on outgoing status polls.
+    /// </summary>
+    private StatusResponseStatus _statusResponseStatus = StatusResponseStatus.NotSent;
 
     /// <summary>
     ///     The stretcher instance associated with this serial manager.
@@ -95,12 +105,6 @@ public class SerialManager : IDisposable, ISerialManager
     /// <param name="baudRate">
     ///     The baud rate for the connection. Defaults to 115200 if not specified.
     /// </param>
-    /// <exception cref="System.InvalidOperationException">
-    ///     Thrown when the serial port is already open.
-    /// </exception>
-    /// <exception cref="System.Exception">
-    ///     Thrown when an error occurs while attempting to open the serial port.
-    /// </exception>
     void ISerialManager.Connect(Stretcher stretcher, string portName, int baudRate)
     {
         lock (_lifecycleLock)
@@ -108,7 +112,7 @@ public class SerialManager : IDisposable, ISerialManager
             if (_serialPort is { IsOpen: true })
             {
                 ApiLog.Log.Warning("Tried to connect to an already opened serial port.");
-                throw new InvalidOperationException("The serial port is already open.");
+                return;
             }
 
             try
@@ -335,7 +339,11 @@ public class SerialManager : IDisposable, ISerialManager
                 break;
             // status response
             case 's':
-                StatusResponseReceived = true;
+                lock (_statusResponseLock)
+                {
+                    if (_statusResponseStatus is StatusResponseStatus.WaitingForResponse)
+                        _statusResponseStatus = StatusResponseStatus.WaitingToBeProcessed;
+                }
                 break;
             // position updates during movement
             case 'A':
@@ -384,9 +392,30 @@ public class SerialManager : IDisposable, ISerialManager
             if (_serialPort is null || !IsConnected)
             {
                 ApiLog.Log.Error(
-                    "The message could not be sent because the serial port has not been initialized or is not connected.");
+                    "The message '{msg}' could not be sent because the serial port has not been initialized or is not connected.",
+                    message);
                 return;
             }
+
+            var type = message.Length > 0 ? message[0] : '\0';
+
+            // Rate-limit status commands: send only when the previous
+            // request/response cycle has been fully processed.
+            if (type is 's' && withTimeout)
+            {
+                lock (_statusResponseLock)
+                {
+                    if (_statusResponseStatus is not StatusResponseStatus.NotSent)
+                    {
+                        ApiLog.Log.Warning("Skipping status command; previous request still {State}.",
+                            _statusResponseStatus.ToString());
+                        return;
+                    }
+
+                    _statusResponseStatus = StatusResponseStatus.WaitingForResponse;
+                }
+            }
+
             // The message is wrapped with start (`\u0002`) and end (`\u0003`) markers as per protocol.
             try
             {
@@ -399,38 +428,108 @@ public class SerialManager : IDisposable, ISerialManager
 
             // If the message is a movement or status command (starts with 'M' or 's'), a timeout is used to detect
             // if the stretcher is disconnected or unresponsive.
-            var type = message.Length > 0 ? message[0] : '\0';
             if (type is not ('M' or 's') || !withTimeout)
                 return;
 
-            if (type is 's')
-                StatusResponseReceived = false;
-
             var timeout = TimeSpan.FromMilliseconds(250);
 
-            _timeoutTimer?.Dispose();
-            _timeoutTimer = new Timer(_ =>
-            {
-                switch (type)
-                {
-                    case 'M' when (Stretcher?.State.OperationalState is not OperationalState.Moving):
-                    case 's' when StatusResponseReceived:
-                        _timeoutTimer?.Dispose();
-                        _timeoutTimer = null;
-                        return;
-                    case 'M' when DateTime.UtcNow - _lastFrameReceivedTime <= timeout:
-                        return;
-                    case 'M':
-                        ApiLog.Log.Error("No response received within timeout period after sending message: {Message}", message);
-                        break;
-                    case 's':
-                        ApiLog.Log.Error("No status response received within timeout period after sending status command.");
-                        break;
-                }
-
-                ((ISerialManager)this).Close();
-            }, null, timeout, TimeSpan.FromMilliseconds(100));
+            DisposeTimeoutTimer(type);
+            _timeoutTimers[type] = new Timer(
+                _ => OnTimeoutTick(type, message, timeout),
+                null,
+                timeout,
+                TimeSpan.FromMilliseconds(100));
         }
+    }
+
+    /// <summary>
+    ///     Handles a single tick of the timeout timer registered in
+    ///     <see cref="_timeoutTimers"/>. Dispatches to a command-specific
+    ///     handler based on the message type that armed the timer.
+    /// </summary>
+    /// <param name="type">Leading character of the original message ('s' or 'M').</param>
+    /// <param name="message">The original message, used for diagnostics.</param>
+    /// <param name="timeout">Timeout window used for movement responses.</param>
+    private void OnTimeoutTick(char type, string message, TimeSpan timeout)
+    {
+        switch (type)
+        {
+            case 's':
+                HandleStatusTimeoutTick();
+                break;
+            case 'M':
+                HandleMovementTimeoutTick(message, timeout);
+                break;
+        }
+    }
+
+    /// <summary>
+    ///     Handles a timer tick following a status ('s') command.
+    ///     If the response has been received the state is reset to
+    ///     <see cref="StatusResponseStatus.NotSent"/> and the timer is stopped,
+    ///     re-enabling the next poll. Otherwise, the connection is considered lost.
+    /// </summary>
+    private void HandleStatusTimeoutTick()
+    {
+        lock (_statusResponseLock)
+        {
+            if (_statusResponseStatus is StatusResponseStatus.WaitingToBeProcessed)
+            {
+                _statusResponseStatus = StatusResponseStatus.NotSent;
+                DisposeTimeoutTimer('s');
+                return;
+            }
+        }
+
+        ApiLog.Log.Error("No status response received within timeout period after sending status command.");
+        ((ISerialManager)this).Close();
+    }
+
+    /// <summary>
+    ///     Handles a timer tick following a movement ('M') command.
+    ///     Stops the timer as soon as the stretcher leaves the moving state,
+    ///     and closes the connection if no frame has been observed within the
+    ///     configured timeout window.
+    /// </summary>
+    /// <param name="message">The original movement message, used for diagnostics.</param>
+    /// <param name="timeout">Maximum gap allowed between received frames.</param>
+    private void HandleMovementTimeoutTick(string message, TimeSpan timeout)
+    {
+        if (Stretcher?.State.OperationalState is not OperationalState.Moving)
+        {
+            DisposeTimeoutTimer('M');
+            return;
+        }
+
+        if (DateTime.UtcNow - _lastFrameReceivedTime <= timeout)
+            return;
+
+        ApiLog.Log.Error("No response received within timeout period after sending message: {Message}", message);
+        ((ISerialManager)this).Close();
+    }
+
+    /// <summary>
+    ///     Disposes and removes the timeout timer associated with the given
+    ///     command type, if one is registered. No-op if no timer is present.
+    /// </summary>
+    /// <param name="type">Message type key ('M' or 's').</param>
+    private void DisposeTimeoutTimer(char type)
+    {
+        if (!_timeoutTimers.Remove(type, out var timer))
+            return;
+
+        timer.Dispose();
+    }
+
+    /// <summary>
+    ///     Disposes and removes all registered timeout timers.
+    /// </summary>
+    private void DisposeAllTimeoutTimers()
+    {
+        foreach (var timer in _timeoutTimers.Values)
+            timer.Dispose();
+
+        _timeoutTimers.Clear();
     }
 
     /// <summary>
@@ -440,28 +539,10 @@ public class SerialManager : IDisposable, ISerialManager
     {
         lock (_lifecycleLock)
         {
-            _timeoutTimer?.Dispose();
-            _timeoutTimer = null;
-
-            StopReadLoop();
-
             if (_serialPort is { IsOpen: true })
-            {
                 _serialPort.Close();
-            }
 
-            _serialPort?.Dispose();
-            _serialPort = null;
-
-            lock (_responseBufferLock)
-            {
-                _responseBuffer.Clear();
-            }
-
-            if (Stretcher != null)
-                Stretcher.State.OperationalState = OperationalState.Disconnected;
-
-            Stretcher = null;
+            Cleanup();
             ApiLog.Log.Information("Serial port closed.");
         }
     }
@@ -474,24 +555,41 @@ public class SerialManager : IDisposable, ISerialManager
     {
         lock (_lifecycleLock)
         {
-            _timeoutTimer?.Dispose();
-            _timeoutTimer = null;
-
-            StopReadLoop();
-
-            _serialPort?.Dispose();
-            _serialPort = null;
-
-            lock (_responseBufferLock)
-            {
-                _responseBuffer.Clear();
-            }
-
-            if (Stretcher != null)
-                Stretcher.State.OperationalState = OperationalState.Disconnected;
-
-            Stretcher = null;
-            GC.SuppressFinalize(this);
+            Cleanup();
         }
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>
+    ///     Shared teardown logic for <see cref="ISerialManager.Close"/> and
+    ///     <see cref="IDisposable.Dispose"/>. Must be invoked while holding
+    ///     <see cref="_lifecycleLock"/>. Stops the read loop, disposes the
+    ///     serial port and timers, clears buffered state, and resets the
+    ///     status-response lifecycle so the manager can be reused.
+    /// </summary>
+    private void Cleanup()
+    {
+        if (Stretcher != null)
+            Stretcher.State.OperationalState = OperationalState.Disconnected;
+
+        DisposeAllTimeoutTimers();
+
+        StopReadLoop();
+
+        _serialPort?.Dispose();
+        _serialPort = null;
+
+        lock (_responseBufferLock)
+        {
+            _responseBuffer.Clear();
+        }
+
+        lock (_statusResponseLock)
+        {
+            _statusResponseStatus = StatusResponseStatus.NotSent;
+        }
+
+        _lastFrameReceivedTime = default;
+        Stretcher = null;
     }
 }
