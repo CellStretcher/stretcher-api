@@ -68,7 +68,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <summary>
 	///     The current motor positions.
 	/// </summary>
-	public MotorPositions MotorPositions { get; internal set; }
+	public MotorPositions MotorPositions { get; internal set; } = new(2500, 2500, 200);
 
 	/// <summary>
 	///     The current clockwise rotation of the stretcher in degree.
@@ -746,7 +746,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <param name="responseType">The response type indicator (e.g., v, s, A, R, E).</param>
 	/// <param name="newPositions">The parsed motor positions from the response.</param>
 	/// <param name="version">The received stretcher version.</param>
-	internal void HandleResponse(char responseType, MotorPositions newPositions, string version)
+	internal void HandleResponse(char responseType, MotorPositions? newPositions, string version)
 	{
 		switch (responseType)
 		{
@@ -757,7 +757,8 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 			case 'A':
 			case 'R':
 				State.SetInitializedIfConnected();
-				MotorPositions = newPositions;
+				if (newPositions is not null)
+					MotorPositions = newPositions;
 				DataUpdateHandler?.Invoke();
 				break;
 			case 'E':

@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using System.Collections.Concurrent;
+using System.Globalization;
 using System.IO.Ports;
 using System.Text;
 using Stretcher.Models;
@@ -69,7 +70,7 @@ public class SerialManager : IDisposable, ISerialManager
     ///     message so a status poll cannot cancel or be canceled by an
     ///     in-flight movement timeout.
     /// </summary>
-    private readonly Dictionary<char, Timer> _timeoutTimers = new();
+    private readonly ConcurrentDictionary<char, Timer> _timeoutTimers = new();
 
     /// <summary>
     ///     The timestamp of the last received frame from the serial port.
@@ -335,7 +336,7 @@ public class SerialManager : IDisposable, ISerialManager
             case 'v':
                 var version = data.Length > 1 ? data[1..].Trim() : string.Empty;
                 ApiLog.Log.Information("Device version: {0}", version);
-                Stretcher?.HandleResponse(messageType, default, version);
+                Stretcher?.HandleResponse(messageType, null, version);
                 break;
             // status response
             case 's':
@@ -374,7 +375,7 @@ public class SerialManager : IDisposable, ISerialManager
             // error notification
             case 'E':
                 ApiLog.Log.Fatal("The stretcher reported an error: {0}", data);
-                Stretcher?.HandleResponse(messageType, default, string.Empty);
+                Stretcher?.HandleResponse(messageType, null, string.Empty);
                 break;
         }
     }
@@ -434,11 +435,14 @@ public class SerialManager : IDisposable, ISerialManager
             var timeout = TimeSpan.FromMilliseconds(250);
 
             DisposeTimeoutTimer(type);
-            _timeoutTimers[type] = new Timer(
+            var newTimer = new Timer(
                 _ => OnTimeoutTick(type, message, timeout),
                 null,
                 timeout,
                 TimeSpan.FromMilliseconds(100));
+
+            if (!_timeoutTimers.TryAdd(type, newTimer))
+                newTimer.Dispose();
         }
     }
 
@@ -515,10 +519,8 @@ public class SerialManager : IDisposable, ISerialManager
     /// <param name="type">Message type key ('M' or 's').</param>
     private void DisposeTimeoutTimer(char type)
     {
-        if (!_timeoutTimers.Remove(type, out var timer))
-            return;
-
-        timer.Dispose();
+        if (_timeoutTimers.TryRemove(type, out var timer))
+            timer.Dispose();
     }
 
     /// <summary>
@@ -526,12 +528,11 @@ public class SerialManager : IDisposable, ISerialManager
     /// </summary>
     private void DisposeAllTimeoutTimers()
     {
-        foreach (var timer in _timeoutTimers.Values)
+        foreach (var key in _timeoutTimers.Keys.ToArray())
         {
-            timer.Dispose();
+            if (_timeoutTimers.TryRemove(key, out var timer))
+                timer.Dispose();
         }
-
-        _timeoutTimers.Clear();
     }
 
     /// <summary>
