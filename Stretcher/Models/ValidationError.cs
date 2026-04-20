@@ -53,5 +53,11 @@ public enum ValidationError
 	///		Indicates that the stretcher is already executing a command
 	///		and cannot accept a new one until the current command is completed.
 	/// </summary>
-	StretcherAlreadyInUse
+	StretcherAlreadyInUse,
+
+	/// <summary>
+	///		Indicates that the stretcher is not connected or not initialized
+	///		and therefore cannot accept movement commands.
+	/// </summary>
+	NotConnectedOrNotInitialized
 }

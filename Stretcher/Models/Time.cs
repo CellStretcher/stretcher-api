@@ -63,7 +63,7 @@ public struct Time
             }
 
             var time = (int)Math.Round(minMilliseconds * (1 / (fraction + 1e-8f)));
-            return Math.Clamp(time, minMilliseconds, maxMilliseconds);
+            return Math.Clamp(time, Math.Min(minMilliseconds, maxMilliseconds), maxMilliseconds);
         }
         
         return 0;

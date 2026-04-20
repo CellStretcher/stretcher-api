@@ -43,7 +43,8 @@ public class ValidationSerialManager : ISerialManager
     ///     The movement message in the format "M;MODE;rightX;leftX;y;time"
     ///     where rightX, leftX, and y are position deltas.
     /// </param>
-    public void SendMessage(string message)
+    /// <param name="withTimeout">Indicates if the message should have a timeout, default is <c>true</c>.</param>
+    public void SendMessage(string message, bool withTimeout = true)
     {
         if (Stretcher == null)
             return;
@@ -70,14 +71,14 @@ public class ValidationSerialManager : ISerialManager
     ///     This method is used to initialize the stretcher state for validation purposes.
     /// </summary>
     /// <param name="stretcher">The <see cref="Stretcher"/> used.</param>
-    /// <param name="config">The <see cref="Models.StretcherConfig"/> the stretcher should use.</param>
     /// <param name="motorPositions">The <see cref="Models.MotorPositions"/> the stretcher is set to.</param>
-    public void SetUpStretcher(Stretcher stretcher, StretcherConfig config, MotorPositions motorPositions)
+    /// <param name="config">The optional <see cref="Models.StretcherConfig"/> the stretcher should use, if not provided the <see cref="Models.StretcherConfig"/> of the given <see cref="Manager.ConfigManager"/> is used.</param>
+    public void SetUpStretcher(Stretcher stretcher, MotorPositions motorPositions, StretcherConfig? config = null)
     {
         Stretcher = stretcher;
 
         Stretcher.OverrideStretcherConfig = config;
-        Stretcher.State.OperationalState = OperationalState.Initialized;
+        Stretcher.State.SetState(OperationalState.Initialized);
         Stretcher.MotorPositions = motorPositions;
         stretcher.SetHundredPercent();
     }

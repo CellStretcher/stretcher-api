@@ -33,11 +33,6 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	public StretcherState State { get; } = new(serialManager);
 
 	/// <summary>
-	///     Lock object used to synchronize access to <see cref="State"/> to prevent race conditions.
-	/// </summary>
-	private readonly object _stateLock = new();
-
-	/// <summary>
 	///     Allows temporary override of the stretcher configuration.
 	/// </summary>
 	/// <remarks>
@@ -47,16 +42,16 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     the configuration manager's state.
 	/// </remarks>
 	public StretcherConfig? OverrideStretcherConfig { get; set; }
-
-	/// <summary>
-	///     Lock object used to synchronize access to <see cref="OverrideStretcherConfig"/> to prevent race conditions.
-	/// </summary>
-	private readonly object _overrideConfigLock = new();
 	
 	/// <summary>
 	///     Gets the current stretcher configuration from the configuration manager.
 	///     Can be manually overridden if needed, otherwise always returns the latest configuration.
 	/// </summary>
+	/// <remarks>
+	///     Individual movement calls can pass a per-call configuration via their
+	///     <c>config</c> parameter; when that parameter is <c>null</c>, callees fall back
+	///     to this property.
+	/// </remarks>
 	private StretcherConfig StretcherConfig => OverrideStretcherConfig ?? _configManager.StretcherConfig;
 	
 	/// <summary>
@@ -73,7 +68,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <summary>
 	///     The current motor positions.
 	/// </summary>
-	public MotorPositions MotorPositions { get; internal set; }
+	public MotorPositions MotorPositions { get; internal set; } = new(2500, 2500, 200);
 
 	/// <summary>
 	///     The current clockwise rotation of the stretcher in degree.
@@ -92,40 +87,6 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     A callback action that is invoked when data updates occur.
 	/// </summary>
 	public Action? DataUpdateHandler { get; set; }
-	
-	/// <summary>
-	///     Attempts to acquire the command lock for a Move() operation.
-	///     Returns true if no movement is currently in progress, false otherwise.
-	/// </summary>
-	/// <remarks>
-	///     If a movement is already in progress, this method returns false immediately.
-	///     The command should not proceed if this returns false.
-	/// </remarks>
-	/// <returns>True if the lock was acquired, false if a movement is already in progress.</returns>
-	private bool TryAcquireLock()
-	{
-		lock (_stateLock)
-		{
-			if (State.OperationalState is OperationalState.Moving or < OperationalState.Initialized)
-				return false;
-
-			State.OperationalState = OperationalState.Moving;
-		}
-		return true;
-	}
-
-	/// <summary>
-	///     Releases the command lock, allowing the next Move() command to proceed.
-	/// </summary>
-	/// <remarks>
-	///     This method is called by HandleResponse when a 'R' response is received
-	///     indicating that the current movement command has completed.
-	/// </remarks>
-	private void ReleaseLock()
-	{
-		if (State.OperationalState == OperationalState.Moving)
-			State.OperationalState = OperationalState.Initialized;
-	}
 	
 	/// <summary>
 	///     Connects to the device using the specified port name and baud rate.
@@ -175,29 +136,42 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     Moves the arms by the specified movement.
 	/// </summary>
 	/// <param name="movement">A <see cref="Movement" /> struct containing all movement parameters.</param>
+	/// <param name="config">
+	///     Optional per-call configuration override. When <c>null</c> (the default),
+	///     the current <see cref="StretcherConfig"/> is used.
+	/// </param>
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
-	public MovementResult Move(Movement movement)
+	public MovementResult Move(Movement movement, StretcherConfig? config = null)
     {
-	    if (!TryAcquireLock())
+	    if (!State.TryBeginMove(out var observedState))
 	    {
-		    return MovementResult.Failure([(MovementComponent.Device, ValidationError.StretcherAlreadyInUse)]);
+		    if (observedState is OperationalState.Moving)
+		    {
+			    ApiLog.Log.Warning("Move rejected: stretcher is already moving .");
+			    return MovementResult.Failure([(MovementComponent.Device, ValidationError.StretcherAlreadyInUse)]);
+		    }
+
+		    ApiLog.Log.Warning("Move rejected: stretcher is {observedState}, not connected or not initialized.", observedState);
+		    return MovementResult.Failure([(MovementComponent.Device, ValidationError.NotConnectedOrNotInitialized)]);
 	    }
 
-	    var res = ValidationManager.ValidateMove(MotorPositions, movement, StretcherConfig, State.IsMembraneMounted);
+	    var effectiveConfig = config ?? StretcherConfig;
+
+	    var res = ValidationManager.ValidateMove(MotorPositions, movement, effectiveConfig, State.IsMembraneMounted);
 	    res.PlannedMovement = movement;
 
 	    if (res.Status is MovementResultStatus.Failure)
         {
-            if (!StretcherConfig.AutoCorrectInvalidMovements)
+            if (!effectiveConfig.AutoCorrectInvalidMovements)
             {
-                ReleaseLock();
+                State.EndMove();
                 return res;
             }
 
-            res = ValidationManager.CorrectMovement(MotorPositions, movement, res, StretcherConfig);
+            res = ValidationManager.CorrectMovement(MotorPositions, movement, res, effectiveConfig);
             if (res.Status is MovementResultStatus.FailureDespiteCorrection or MovementResultStatus.CorrectionToNullMovement)
             {
-                ReleaseLock();
+                State.EndMove();
                 return res;
             }
 
@@ -235,12 +209,18 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     <c>true</c> for linear movement profile,
 	///     <c>false</c> for sinusoidal movement profile (default: <c>true</c>).
 	/// </param>
+	/// <param name="config">
+	///     Optional per-call configuration override. When <c>null</c> (the default),
+	///     the current <see cref="StretcherConfig"/> is used.
+	/// </param>
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
-	public MovementResult Move(Distance rightX, Distance leftX, Distance y, Time time, bool isLinearMode = true)
+	public MovementResult Move(Distance rightX, Distance leftX, Distance y, Time time, bool isLinearMode = true,
+		StretcherConfig? config = null)
 	{
+		var effectiveConfig = config ?? StretcherConfig;
 		var resolvedRightX = rightX.Resolve(StepsInHundredPercent);
 		var resolvedLeftX = leftX.Resolve(StepsInHundredPercent);
-		var resolvedY = y.Resolve(StretcherConfig.YMax - StretcherConfig.YMin);
+		var resolvedY = y.Resolve(effectiveConfig.YMax - effectiveConfig.YMin);
 
 		var max = new List<int> { Math.Abs(resolvedRightX), Math.Abs(resolvedLeftX), Math.Abs(resolvedY) }.Max();
 		var minList = new List<int> { Math.Abs(resolvedRightX), Math.Abs(resolvedLeftX), Math.Abs(resolvedY) }
@@ -254,9 +234,10 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 				resolvedLeftX,
 				resolvedY,
 				time.Resolve(
-					StretcherUtils.GetMaxSpeedTime(max, StretcherConfig),
-					StretcherUtils.GetMinSpeedTime(min, isLinearMode, StretcherConfig), StretcherConfig), isLinearMode
-				)
+					StretcherUtils.GetMaxSpeedTime(max, effectiveConfig),
+					StretcherUtils.GetMinSpeedTime(min, isLinearMode, effectiveConfig), effectiveConfig), isLinearMode
+				),
+			effectiveConfig
 			);
 	}
 
@@ -271,7 +252,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// </param>
 	/// <param name="y">
 	///		The distance along the y-axis to move.
-	///		For Rotation = 0 positive y values move both arms towards the stretcher.
+	///		For Rotation = 0 positive y values move both arms away from the stretcher.
 	/// </param>
 	/// <param name="time">The duration for the movement.</param>
 	/// <param name="controlMode">
@@ -283,11 +264,16 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     <c>false</c> for sinusoidal movement profile (default: <c>true</c>).
 	/// </param>
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
+	/// <param name="config">
+	///     Optional per-call configuration override. When <c>null</c> (the default),
+	///     the current <see cref="StretcherConfig"/> is used.
+	/// </param>
 	public MovementResult Move(Distance x, Distance y, Time time, ControlMode controlMode = ControlMode.BothArms,
-		bool isLinearMode = true)
+		bool isLinearMode = true, StretcherConfig? config = null)
 	{
+		var effectiveConfig = config ?? StretcherConfig;
 		var rawX = x.Resolve(StepsInHundredPercent);
-		var rawY = y.Resolve(StretcherConfig.YMax - StretcherConfig.YMin);
+		var rawY = y.Resolve(effectiveConfig.YMax - effectiveConfig.YMin);
 
 		var theta = Rotation * Math.PI / 180.0;
 
@@ -304,32 +290,53 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 				Distance.FromSteps(-resolvedX),
 				Distance.FromSteps(resolvedY),
 				time,
-				isLinearMode),
+				isLinearMode,
+				effectiveConfig),
 			ControlMode.RightArm => Move(
 				Distance.FromSteps(resolvedX),
 				Distance.FromSteps(0),
 				Distance.FromSteps(resolvedY),
 				time,
-				isLinearMode),
+				isLinearMode,
+				effectiveConfig),
 			ControlMode.BothArms => Move(
 				Distance.FromSteps(resolvedX),
 				Distance.FromSteps(-resolvedX),
 				Distance.FromSteps(resolvedY),
 				time,
-				isLinearMode),
+				isLinearMode,
+				effectiveConfig),
 			_ => new MovementResult()
 		};
 	}
 
 	/// <summary>
-	///     Sends a command to retrieve the current status of the device, including the positions of the arms.
+	///     Sends a command to retrieve the current status of the device.
 	/// </summary>
 	/// <remarks>
-	///		This method can be used to check whether the device is initialized.
+	///     Normally this method should be called with the default value for <paramref name="isHealthCheck"/>.
+	///     In this case the status command is sent and causes a timeout if no response is received.
+	///     The motor positions from the response will not be used to update the stretcher state, because
+	///     the y-axis values are sometimes incorrect, which could cause the stretcher to move into an
+	///		end stop during its next movement and require a reinitialization.
+	///     <para>
+	///         Using <c>false</c> must only be done in the <see cref="OperationalState.Connected"/> state.
+	///         The sole intent is to check whether the stretcher is already initialized after connecting,
+	///         as the response is used to update the stretcher state to the current position.
+	///         After calling this method, wait a short time (e.g. 100 ms) and then check whether the state
+	///         has transitioned to <see cref="OperationalState.Initialized"/> and the motor positions have
+	///         been updated from their default values. If not, the stretcher is uninitialized and
+	///         <see cref="Initialize"/> must be called before any movement commands can be executed.
+	///     </para>
 	/// </remarks>
-	public void GetStatus()
+	/// <param name="isHealthCheck">
+	///     If <c>true</c>, the response is treated as a health check and motor positions are not applied. If the stretcher
+	///		is not responsive, a timeout will occur and the state will be set to <see cref="OperationalState.Disconnected"/>.
+	///     If <c>false</c>, the response updates the stretcher state and motor positions. See the remarks section.
+	/// </param>
+	public void GetStatus(bool isHealthCheck = true)
 	{
-		_serialManager.SendMessage("s");
+		_serialManager.SendMessage(isHealthCheck ? "s" : "M;L;00000;00000;00000;00002", isHealthCheck);
 	}
 
 	/// <summary>
@@ -346,11 +353,15 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     <c>true</c> for linear movement,
 	///     <c>false</c> for sinusoidal (default: <c>true</c>).
 	/// </param>
+	/// <param name="config">
+	///     Optional per-call configuration override. When <c>null</c> (the default),
+	///     the current <see cref="StretcherConfig"/> is used.
+	/// </param>
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
 	public MovementResult MoveLeft(Distance leftX, Time time, ControlMode controlMode = ControlMode.BothArms,
-        bool isLinearMode = true)
+        bool isLinearMode = true, StretcherConfig? config = null)
     {
-		return Move(leftX.Invert(), Distance.FromSteps(0), time, controlMode, isLinearMode);
+		return Move(leftX.Invert(), Distance.FromSteps(0), time, controlMode, isLinearMode, config);
     }
 
 	/// <summary>
@@ -366,11 +377,15 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     <c>true</c> for linear movement,
 	///     <c>false</c> for sinusoidal (default: <c>true</c>).
 	/// </param>
+	/// <param name="config">
+	///     Optional per-call configuration override. When <c>null</c> (the default),
+	///     the current <see cref="StretcherConfig"/> is used.
+	/// </param>
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
 	public MovementResult MoveRight(Distance rightX, Time time, ControlMode controlMode = ControlMode.BothArms,
-        bool isLinearMode = true)
+        bool isLinearMode = true, StretcherConfig? config = null)
     {
-        return MoveLeft(rightX.Invert(), time, controlMode, isLinearMode);
+        return MoveLeft(rightX.Invert(), time, controlMode, isLinearMode, config);
     }
 
 	/// <summary>
@@ -383,10 +398,14 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     <c>true</c> for linear movement,
 	///     <c>false</c> for sinusoidal (default: <c>true</c>).
 	/// </param>
+	/// <param name="config">
+	///     Optional per-call configuration override. When <c>null</c> (the default),
+	///     the current <see cref="StretcherConfig"/> is used.
+	/// </param>
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
-	public MovementResult MoveForward(Distance y, Time time, bool isLinearMode = true)
+	public MovementResult MoveForward(Distance y, Time time, bool isLinearMode = true, StretcherConfig? config = null)
     {
-        return Move(Distance.FromSteps(0), y.Invert(), time, isLinearMode: isLinearMode);
+        return Move(Distance.FromSteps(0), y.Invert(), time, isLinearMode: isLinearMode, config: config);
     }
 
 	/// <summary>
@@ -399,10 +418,14 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     <c>true</c> for linear movement,
 	///     <c>false</c> for sinusoidal (default: <c>true</c>).
 	/// </param>
+	/// <param name="config">
+	///     Optional per-call configuration override. When <c>null</c> (the default),
+	///     the current <see cref="StretcherConfig"/> is used.
+	/// </param>
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
-	public MovementResult MoveBackward(Distance y, Time time, bool isLinearMode = true)
+	public MovementResult MoveBackward(Distance y, Time time, bool isLinearMode = true, StretcherConfig? config = null)
     {
-	    return MoveForward(y.Invert(), time, isLinearMode: isLinearMode);
+	    return MoveForward(y.Invert(), time, isLinearMode: isLinearMode, config: config);
     }
 
 	/// <summary>
@@ -414,8 +437,12 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     <c>true</c> for linear movement,
 	///     <c>false</c> for sinusoidal (default: <c>true</c>).
 	/// </param>
+	/// <param name="config">
+	///     Optional per-call configuration override. When <c>null</c> (the default),
+	///     the current <see cref="StretcherConfig"/> is used.
+	/// </param>
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
-	public MovementResult Stretch(Distance stretchX, Time time, bool isLinearMode = true)
+	public MovementResult Stretch(Distance stretchX, Time time, bool isLinearMode = true, StretcherConfig? config = null)
     {
         var resolvedStretchX = stretchX.Resolve(StepsInHundredPercent) / 2;
         return Move(
@@ -423,7 +450,8 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	        Distance.FromSteps(resolvedStretchX),
 	        Distance.FromSteps(0),
 	        time,
-	        isLinearMode);
+	        isLinearMode,
+	        config);
     }
 
 	/// <summary>
@@ -441,8 +469,13 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     <c>true</c> for linear movement,
 	///     <c>false</c> for sinusoidal movement (default: <c>true</c>).
 	/// </param>
+	/// <param name="config">
+	///     Optional per-call configuration override. When <c>null</c> (the default),
+	///     the current <see cref="StretcherConfig"/> is used.
+	/// </param>
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
-	public MovementResult StretchBalanced(Distance stretchX, Time time, bool isLinearMode = true)
+	public MovementResult StretchBalanced(Distance stretchX, Time time, bool isLinearMode = true,
+		StretcherConfig? config = null)
     {
         var resolvedStretchX = stretchX.Resolve(StepsInHundredPercent);
         var currentXRatio = GetCurrentXRatio();
@@ -455,7 +488,8 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	        Distance.FromSteps(leftArmStretchX),
 	        Distance.FromSteps(0),
 	        time,
-	        isLinearMode);
+	        isLinearMode,
+	        config);
     }
 
 	/// <summary>
@@ -467,10 +501,15 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     <c>true</c> for linear movement,
 	///     <c>false</c> for sinusoidal (default: <c>true</c>).
 	/// </param>
+	/// <param name="config">
+	///     Optional per-call configuration override. When <c>null</c> (the default),
+	///     the current <see cref="StretcherConfig"/> is used.
+	/// </param>
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
-	public MovementResult Contract(Distance contractX, Time time, bool isLinearMode = true)
+	public MovementResult Contract(Distance contractX, Time time, bool isLinearMode = true,
+		StretcherConfig? config = null)
     {
-        return Stretch(contractX.Invert(), time, isLinearMode);
+        return Stretch(contractX.Invert(), time, isLinearMode, config);
     }
 
 	/// <summary>
@@ -487,10 +526,15 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     <c>true</c> for linear movement,
 	///     <c>false</c> for sinusoidal movement (default: <c>true</c>).
 	/// </param>
+	/// <param name="config">
+	///     Optional per-call configuration override. When <c>null</c> (the default),
+	///     the current <see cref="StretcherConfig"/> is used.
+	/// </param>
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
-	public MovementResult ContractBalanced(Distance contractX, Time time, bool isLinearMode = true)
+	public MovementResult ContractBalanced(Distance contractX, Time time, bool isLinearMode = true,
+		StretcherConfig? config = null)
     {
-        return StretchBalanced(contractX.Invert(), time, isLinearMode);
+        return StretchBalanced(contractX.Invert(), time, isLinearMode, config);
     }
 
 	/// <summary>
@@ -504,32 +548,36 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     <c>true</c> for linear movement profile,
 	///     <c>false</c> for sinusoidal movement profile (default: <c>true</c>).
 	/// </param>
+	/// <param name="config">
+	///     Optional per-call configuration override. When <c>null</c> (the default),
+	///     the current <see cref="StretcherConfig"/> is used as the base. In either case,
+	///     <see cref="StretcherConfig.AllowAsymmetricCompletion"/> and
+	///     <see cref="StretcherConfig.AutoCorrectInvalidMovements"/> are forced to support the GoTo semantics.
+	/// </param>
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
-	public MovementResult GoTo(MotorPositions targetPositions, Time time, bool isLinearMode = true)
+	public MovementResult GoTo(MotorPositions targetPositions, Time time, bool isLinearMode = true,
+		StretcherConfig? config = null)
 	{
 		var rightXMovement = targetPositions.RightArmX - MotorPositions.RightArmX;
 		var leftXMovement = targetPositions.LeftArmX - MotorPositions.LeftArmX;
 		var yMovement = targetPositions.Y - MotorPositions.Y;
 
-		lock (_overrideConfigLock)
+		var effectiveConfig = (config ?? StretcherConfig) with
 		{
-			OverrideStretcherConfig = StretcherConfig with
-			{
-				AllowAsymmetricCompletion = true,
-				AutoCorrectInvalidMovements =  false
-			};
+			AllowAsymmetricCompletion = true,
+			AutoCorrectInvalidMovements = false
+		};
 
-			var res = Move(
-				Distance.FromSteps(rightXMovement),
-				Distance.FromSteps(leftXMovement),
-				Distance.FromSteps(yMovement),
-				time,
-				isLinearMode);
+		var res = Move(
+			Distance.FromSteps(rightXMovement),
+			Distance.FromSteps(leftXMovement),
+			Distance.FromSteps(yMovement),
+			time,
+			isLinearMode,
+			effectiveConfig);
 
-			CheckForPositionNotReachableError(res);
-			OverrideStretcherConfig = null;
-			return res;
-		}
+		CheckForPositionNotReachableError(res);
+		return res;
 	}
 
 	/// <summary>
@@ -549,28 +597,27 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     <c>true</c> for linear movement profile,
 	///     <c>false</c> for sinusoidal movement profile (default: <c>true</c>).
 	/// </param>
+	/// <param name="config">
+	///     Optional per-call configuration override. When <c>null</c>, the current <see cref="StretcherConfig"/>
+	///     is used as the base. Asymmetric completion and autocorrection are always enabled for this call.
+	/// </param>
 	/// <returns>A <see cref="MovementResult" /> indicating the validation status of the movement command.</returns>
-	public MovementResult GoTo(float stretchPercentage, Time time, bool isBalanced, bool isLinearMode = true)
+	public MovementResult GoTo(float stretchPercentage, Time time, bool isBalanced, bool isLinearMode = true,
+		StretcherConfig? config = null)
 	{
-		lock (_overrideConfigLock)
+		var effectiveConfig = (config ?? StretcherConfig) with
 		{
-			OverrideStretcherConfig = StretcherConfig with
-			{
-				AllowAsymmetricCompletion = true,
-				AutoCorrectInvalidMovements =  false
-			};
+			AllowAsymmetricCompletion = true,
+			AutoCorrectInvalidMovements = false
+		};
 
-			MovementResult res;
-			if (isBalanced)
-				res = StretchBalanced(
-					Distance.FromPercentage(stretchPercentage - GetCurrentStretchPercentage()), time, isLinearMode);
-			else
-				res = Stretch(Distance.FromPercentage(stretchPercentage - GetCurrentStretchPercentage()), time, isLinearMode);
+		var delta = Distance.FromPercentage(stretchPercentage - GetCurrentStretchPercentage());
+		var res = isBalanced
+			? StretchBalanced(delta, time, isLinearMode, effectiveConfig)
+			: Stretch(delta, time, isLinearMode, effectiveConfig);
 
-			CheckForPositionNotReachableError(res);
-			OverrideStretcherConfig = null;
-			return res;
-		}
+		CheckForPositionNotReachableError(res);
+		return res;
 	}
 
 	/// <summary>
@@ -599,61 +646,60 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	///     <c>true</c> for linear movement profile,
 	///     <c>false</c> for sinusoidal movement profile (default: <c>true</c>).
 	/// </param>
+	/// <param name="config">
+	///     Optional per-call configuration override. When <c>null</c>, the current <see cref="StretcherConfig"/>
+	///     is used as the base. Asymmetric completion and autocorrection are always enabled for this call.
+	/// </param>
 	/// <returns>
 	///     A <see cref="MovementResult"/> indicating the validation and execution status of the command.
 	///     If successful, contains the executed movement parameters.
 	/// </returns>
-	public MovementResult GoTo(float xRatio, float yRatio, Time time, bool isLinearMode = true)
+	public MovementResult GoTo(float xRatio, float yRatio, Time time, bool isLinearMode = true,
+		StretcherConfig? config = null)
 	{
 		var currentXRatio = GetCurrentXRatio();
 		var currentYRatio = GetCurrentYRatio();
-		
+
 		// setup validation stretcher with current positions and configuration,
 		// enable autocorrection and asymmetric completion to allow successful movement
 		// even if the axes complete at different times.
 		var serialManager = new ValidationSerialManager();
 		var stretcher = new Stretcher(serialManager, _configManager);
-		var config = StretcherConfig with
+		var effectiveConfig = (config ?? StretcherConfig) with
 		{
 			AllowAsymmetricCompletion = true,
 			AutoCorrectInvalidMovements =  false
 		};
-		
-		serialManager.SetUpStretcher(stretcher, config, MotorPositions);
-		
+
+		serialManager.SetUpStretcher(stretcher, MotorPositions);
+
 		// calculate the required movement for each axis based on the target fractions and current ratios
 		var movementLeft = (Math.Clamp(xRatio, 0, 1) - currentXRatio) * 100;
 		var movementForward = (currentYRatio - Math.Clamp(yRatio, 0, 1)) * 100;
-		
+
 		// simulate the movements on the validation stretcher
 		var res = stretcher.Move(
-			Distance.FromPercentage(-movementLeft),
-			Distance.FromPercentage(movementForward),
+			Distance.FromSteps(Distance.FromPercentage(-movementLeft)
+				.Resolve(GetStretchableSteps())),
+			Distance.FromSteps(Distance.FromPercentage(-movementForward)
+				.Resolve(StretcherConfig.YMax - StretcherConfig.YMin)),
 			time,
-			isLinearMode: isLinearMode);
+			isLinearMode: isLinearMode,
+			config: effectiveConfig);
 
 		if (CheckForPositionNotReachableError(res))
 			return res;
 
-		lock (_overrideConfigLock)
-		{
-			// override configuration to guarantee successful execution
-			OverrideStretcherConfig = config;
-
-			// execute the movement on the real stretcher with the validated parameters from the simulation
-			res = Move(
-				Distance.FromSteps(res.ExecutedMovement.RightX),
-				Distance.FromSteps(res.ExecutedMovement.LeftX),
-				Distance.FromSteps(res.ExecutedMovement.Y),
-				time,
-				isLinearMode
-			);
-
-			// reset OverrideStretcherConfig to ensure future movements
-			// use the default configuration from the configuration manager
-			OverrideStretcherConfig = null;
-			return res;
-		}
+		// execute the movement on the real stretcher with the validated parameters from the simulation,
+		// using the same override config to guarantee successful execution
+		return Move(
+			Distance.FromSteps(res.ExecutedMovement.RightX),
+			Distance.FromSteps(res.ExecutedMovement.LeftX),
+			Distance.FromSteps(res.ExecutedMovement.Y),
+			time,
+			isLinearMode,
+			effectiveConfig
+		);
 	}
 
 	/// <summary>
@@ -758,7 +804,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 	/// <param name="responseType">The response type indicator (e.g., v, s, A, R, E).</param>
 	/// <param name="newPositions">The parsed motor positions from the response.</param>
 	/// <param name="version">The received stretcher version.</param>
-	internal void HandleResponse(char responseType, MotorPositions newPositions, string version)
+	internal void HandleResponse(char responseType, MotorPositions? newPositions, string version)
 	{
 		switch (responseType)
 		{
@@ -766,30 +812,21 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 				Version = version;
 				DataUpdateHandler?.Invoke();
 				break;
-			case 's':
 			case 'A':
 			case 'R':
-				if (responseType == 's' && newPositions is { RightArmX: 0, LeftArmX: 0, Y: 0 })
-				{
-					ApiLog.Log.Information("Status request indicates uninitialized device.");
-					State.OperationalState = OperationalState.Connected;
-					break;
-				}
-
-				if (State.OperationalState is OperationalState.Connected)
-					State.OperationalState = OperationalState.Initialized;
-
-				MotorPositions = newPositions;
+				State.SetInitializedIfConnected();
+				if (newPositions is not null)
+					MotorPositions = newPositions;
 				DataUpdateHandler?.Invoke();
 				break;
 			case 'E':
 				ErrorHandler?.Invoke("The stretcher reported an error and must be re-initialized.");
-				State.OperationalState = OperationalState.Connected;
+				State.SetState(OperationalState.Connected);
 				break;
 		}
 
 		if (responseType is 'R')
-			ReleaseLock();
+			State.EndMove();
 	}
 
 	/// <summary>
