@@ -80,7 +80,7 @@ public class ConfigManager
             throw;
         }
 
-        StretcherConfig = config;
+        StretcherConfig = config with { };
     }
 
     /// <summary>
