@@ -11,26 +11,39 @@ namespace Stretcher;
 /// <remarks>
 ///     This class implements the <see cref="IDisposable" /> interface to ensure proper resource management.
 /// </remarks>
-/// <param name="serialManager">An instance of <see cref="ISerialManager" /> used for managing serial communication.</param>
-/// <param name="configManager">An instance of <see cref="ConfigManager" /> used for managing configuration settings.</param>
-public class Stretcher(ISerialManager serialManager, ConfigManager configManager) : IDisposable
+public class Stretcher : IDisposable
 {
 	/// <summary>
 	///     An instance of the <see cref="ConfigManager" /> class used to manage configuration settings
 	///     for the stretcher device.
 	/// </summary>
-	private readonly ConfigManager _configManager = configManager;
+	private readonly ConfigManager _configManager;
 
 	/// <summary>
 	///     An instance of the <see cref="SerialManager" /> class used to manage serial communication with the device.
 	/// </summary>
-	private readonly ISerialManager _serialManager = serialManager;
+	private ISerialManager _serialManager;
 
 	/// <summary>
 	///		Represents the current state of the stretcher device,
 	///		including its operational state and whether the membrane is mounted.
 	/// </summary>
-	public StretcherState State { get; } = new(serialManager);
+	public StretcherState State { get; }
+
+	/// <summary>
+	///     Initializes a new instance of the <see cref="Stretcher"/> class.
+	/// </summary>
+	/// <param name="serialManager">An instance of <see cref="ISerialManager" /> used for managing serial communication.</param>
+	/// <param name="configManager">An instance of <see cref="ConfigManager" /> used for managing configuration settings.</param>
+	public Stretcher(ISerialManager serialManager, ConfigManager configManager)
+	{
+		_serialManager = serialManager;
+		_configManager = configManager;
+
+		// The probe reads the _serialManager field (not the constructor parameter), so State
+		// always reflects the manager currently in use, even after SetSerialManager swaps it.
+		State = new StretcherState(() => _serialManager.IsConnected);
+	}
 
 	/// <summary>
 	///     Allows temporary override of the stretcher configuration.
@@ -663,7 +676,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 		// setup validation stretcher with current positions and configuration,
 		// enable autocorrection and asymmetric completion to allow successful movement
 		// even if the axes complete at different times.
-		var serialManager = new ValidationSerialManager();
+		var serialManager = new SimulationSerialManager();
 		var stretcher = new Stretcher(serialManager, _configManager);
 		var effectiveConfig = (config ?? StretcherConfig) with
 		{
@@ -671,7 +684,7 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 			AutoCorrectInvalidMovements =  false
 		};
 
-		serialManager.SetUpStretcher(stretcher, MotorPositions);
+		serialManager.SetUpForValidation(stretcher, MotorPositions);
 
 		// calculate the required movement for each axis based on the target fractions and current ratios
 		var movementLeft = (Math.Clamp(xRatio, 0, 1) - currentXRatio) * 100;
@@ -888,6 +901,20 @@ public class Stretcher(ISerialManager serialManager, ConfigManager configManager
 		var rightBracketSize = StretcherConfig.RightMembraneBracketSize * StretcherConfig.StepsPerMicrometer;
 
 		return (int)Math.Round(MotorPositions.RightArmX + MotorPositions.LeftArmX + gap - leftBracketSize - rightBracketSize);
+	}
+
+	/// <summary>
+	///     Replaces the serial manager used by this stretcher. 
+	/// </summary>
+	/// <param name="serialManager">The new <see cref="ISerialManager"/> to use.</param>
+	public void SetSerialManager(ISerialManager serialManager)
+	{
+		ApiLog.Log.Information("Setting new serial manager. NewType={NewType}", serialManager.GetType().Name);
+		var previous = _serialManager;
+		_serialManager = serialManager;
+
+		previous.Close();
+		(previous as IDisposable)?.Dispose();
 	}
 
 	/// <summary>

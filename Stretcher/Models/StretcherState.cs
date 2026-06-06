@@ -1,12 +1,13 @@
-using Stretcher.Manager;
-
 namespace Stretcher.Models;
 
 /// <summary>
 ///		Represents the current state of the stretcher device,
 ///		including its operational state and whether the membrane is mounted.
 /// </summary>
-public record StretcherState(ISerialManager SerialManager)
+/// <param name="IsConnected">
+///		A function that returns the connection status of the serial manager currently in use.
+/// </param>
+public record StretcherState(Func<bool> IsConnected)
 {
 	/// <summary>
 	///		The backing field for <see cref="OperationalState"/>.
@@ -21,7 +22,7 @@ public record StretcherState(ISerialManager SerialManager)
 	/// <summary>
 	///     The current <see cref="OperationalState"/> of the stretcher device.
 	///     Reading this property reconciles the stored state with the current
-	///     connection status of the underlying <see cref="SerialManager"/>.
+	///     connection status reported by <see cref="IsConnected"/>.
 	/// </summary>
 	public OperationalState OperationalState
 	{
@@ -103,15 +104,17 @@ public record StretcherState(ISerialManager SerialManager)
 	}
 
 	/// <summary>
-	///     Reconciles the stored state with the current connection status of the
-	///     underlying <see cref="SerialManager"/>. Must be called while holding <see cref="_lock"/>.
+	///     Reconciles the stored state with the current connection status reported by
+	///     <see cref="IsConnected"/>. Must be called while holding <see cref="_lock"/>.
 	/// </summary>
 	private OperationalState ReconcileWithConnection()
 	{
-		if (SerialManager.IsConnected && _operationalState is OperationalState.Disconnected)
+		var isConnected = IsConnected();
+
+		if (isConnected && _operationalState is OperationalState.Disconnected)
 			_operationalState = OperationalState.Connected;
 
-		if (!SerialManager.IsConnected)
+		if (!isConnected)
 			_operationalState = OperationalState.Disconnected;
 
 		return _operationalState;
