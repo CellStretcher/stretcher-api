@@ -235,7 +235,14 @@ public class Stretcher : IDisposable
 		var resolvedLeftX = leftX.Resolve(StepsInHundredPercent);
 		var resolvedY = y.Resolve(effectiveConfig.YMax - effectiveConfig.YMin);
 
-		var max = new List<int> { Math.Abs(resolvedRightX), Math.Abs(resolvedLeftX), Math.Abs(resolvedY) }.Max();
+		var maxTime = new[]
+                {
+                    StretcherUtils.GetMaxSpeedTime(resolvedRightX, effectiveConfig),
+                    StretcherUtils.GetMaxSpeedTime(resolvedLeftX, effectiveConfig),
+                    StretcherUtils.GetMaxSpeedTime(resolvedY, effectiveConfig, isYAxis: true)
+                }
+                .Select(Math.Abs)
+                .Max();
 		var minList = new List<int> { Math.Abs(resolvedRightX), Math.Abs(resolvedLeftX), Math.Abs(resolvedY) }
 			.Where(m => m != 0)
 			.ToList();
@@ -247,7 +254,7 @@ public class Stretcher : IDisposable
 				resolvedLeftX,
 				resolvedY,
 				time.Resolve(
-					StretcherUtils.GetMaxSpeedTime(max, effectiveConfig),
+					maxTime,
 					StretcherUtils.GetMinSpeedTime(min, isLinearMode, effectiveConfig), effectiveConfig), isLinearMode
 				),
 			effectiveConfig

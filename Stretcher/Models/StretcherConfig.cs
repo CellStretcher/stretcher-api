@@ -224,4 +224,11 @@ public record StretcherConfig
     /// </remarks>
     [Range(0, int.MaxValue)]
     public int FirmwareSinusoidalModeSpeedOffset { get; set; } = 400;
+    
+    /// <summary>
+    ///     The percentage of the maximum speed for movements along the Y axis. This setting is used to reduce
+    ///     unexpected errors during y-axis movements, which occur more often for faster movements.
+    /// </summary>
+    [Range(0.01, 100)]
+    public float YAxisMaxSpeedPercentage { get; set; } = 100f;
 }
