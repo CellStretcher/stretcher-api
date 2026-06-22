@@ -86,7 +86,7 @@ public static class ValidationManager
         if (StretcherUtils.GetMinSpeedTime(Math.Abs(movement.Y), movement.IsLinearMode, config, false) < movement.Time)
             errors.Add((MovementComponent.YAxis, ValidationError.MinSpeedExceeded));
 
-        if (StretcherUtils.GetMaxSpeedTime(Math.Abs(movement.Y), config) > movement.Time)
+        if (StretcherUtils.GetMaxSpeedTime(Math.Abs(movement.Y), config, isYAxis: true) > movement.Time)
             errors.Add((MovementComponent.YAxis, ValidationError.MaxSpeedExceeded));
 
         // Return success if no errors, otherwise return failure with all errors
@@ -128,10 +128,14 @@ public static class ValidationManager
 
         if (errors.Contains(ValidationError.MaxSpeedExceeded))
         {
-            var max = new[] { scaledMovement.RightX, scaledMovement.LeftX, scaledMovement.Y }
+            scaledMovement.Time = new[]
+                {
+                    StretcherUtils.GetMaxSpeedTime(scaledMovement.RightX, config),
+                    StretcherUtils.GetMaxSpeedTime(scaledMovement.LeftX, config),
+                    StretcherUtils.GetMaxSpeedTime(scaledMovement.Y, config, isYAxis: true)
+                }
                 .Select(Math.Abs)
                 .Max();
-            scaledMovement.Time = StretcherUtils.GetMaxSpeedTime(max, config);
         }
         
         var newErrors = ValidateMove(motorPositions, scaledMovement, config)

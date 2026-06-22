@@ -9,7 +9,7 @@ namespace Stretcher.Utils;
 ///     Provides utility methods for working with serial ports, including retrieving
 ///     available serial ports and their descriptions.
 /// </summary>
-public class StretcherUtils
+public static class StretcherUtils
 {
     /// <summary>
     ///     Retrieves a dictionary of available serial ports on the system, where the key is the port name
@@ -100,11 +100,18 @@ public class StretcherUtils
     ///     the maximum allowable firmware overflow value minus 1. If <c>false</c>, the
     ///     calculated time will not be clamped (default: <c>true</c>).
     /// </param>
+    /// <param name="isYAxis">
+    ///     If <c>true</c> the max speed time minds the <see cref="StretcherConfig.YAxisMaxSpeedPercentage"/>.
+    /// </param>
     /// <returns>The minimum time in milliseconds required to keep the movement within maximum speed limits.</returns>
-    public static int GetMaxSpeedTime(int steps, StretcherConfig config, bool clamp = true)
+    public static int GetMaxSpeedTime(int steps, StretcherConfig config, bool clamp = true, bool isYAxis = false)
     {
         // Derived from stretcher firmware
         var maxSpeedTime = (int)Math.Floor(config.FirmwareMinStepTime * Math.Abs(steps) + 0.2f - 1e-5f);
+        
+        if (isYAxis && config.YAxisMaxSpeedPercentage > 0)
+            maxSpeedTime = (int)Math.Ceiling(maxSpeedTime * (1 / (config.YAxisMaxSpeedPercentage / 100f)));
+        
         return clamp ? Math.Clamp(maxSpeedTime, 0, config.FirmwareOverflowValue - 1) : maxSpeedTime;
     }
 }
