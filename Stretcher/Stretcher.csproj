@@ -4,6 +4,7 @@
         <Version>0.1.0</Version>
         <Description>A library to control a cell stretcher via a serial port.</Description>
         <Authors>Lukas Eller, Valentin Piendl</Authors>
+        <RepositoryUrl>https://github.com/CellStretcher/stretcher-api</RepositoryUrl>
         <TargetFramework>net9.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>

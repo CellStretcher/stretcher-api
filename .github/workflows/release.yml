@@ -1,0 +1,33 @@
+name: Release
+
+# Builds the NuGet package and pushes it to GitHub Packages when a v* tag is pushed.
+# The tag must match the version in Stretcher.csproj, e.g. v0.2.0 for <Version>0.2.0</Version>.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 9.0.x
+      - name: Check that the tag matches the csproj version
+        run: |
+          tag_version="${GITHUB_REF_NAME#v}"
+          csproj_version="$(dotnet msbuild Stretcher/Stretcher.csproj -getProperty:Version)"
+          if [ "$tag_version" != "$csproj_version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match the version in Stretcher.csproj ($csproj_version)."
+            exit 1
+          fi
+      - name: Pack
+        run: dotnet pack Stretcher/Stretcher.csproj -c Release -o ./nupkg
+      - name: Push
+        run: dotnet nuget push "./nupkg/*.nupkg" --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" --api-key "${{ secrets.GITHUB_TOKEN }}"
