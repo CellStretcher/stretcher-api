@@ -5,6 +5,7 @@
         <Description>A library to control a cell stretcher via a serial port.</Description>
         <Authors>Lukas Eller, Valentin Piendl</Authors>
         <RepositoryUrl>https://github.com/CellStretcher/stretcher-api</RepositoryUrl>
+        <PackageLicenseFile>LICENSE</PackageLicenseFile>
         <TargetFramework>net9.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
@@ -15,6 +16,10 @@
         <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
             <_Parameter1>Stretcher.Tests</_Parameter1>
         </AssemblyAttribute>
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Include="..\LICENSE" Pack="true" PackagePath="" />
     </ItemGroup>
 
     <ItemGroup>
